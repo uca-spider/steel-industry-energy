@@ -1,0 +1,11 @@
+# Normalize all text files to LF in the repository and on checkout, so tooling
+# (ruff format, make, pre-commit) behaves identically on Windows, macOS and the
+# Linux CI runner.
+* text=auto eol=lf
+
+# Explicit binary types (never normalized / never diffed as text).
+*.parquet binary
+*.png binary
+*.jpg binary
+*.gif binary
+*.ico binary
