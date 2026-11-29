@@ -1,0 +1,29 @@
+# python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+
+# tooling caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# experiment tracking & outputs
+mlruns/
+reports/final/
+
+# data: never commit raw/processed contents, but keep folder structure & manifest
+data/raw/*
+!data/raw/.gitkeep
+!data/raw/MANIFEST
+data/processed/*
+!data/processed/.gitkeep
+data/external/*
+!data/external/.gitkeep
+
+# os / editor
+.DS_Store
+Thumbs.db
