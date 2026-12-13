@@ -1,6 +1,6 @@
 # steel-energy
 
-[![CI](https://github.com/OWNER/REPO/actions/workflows/ci.yml/badge.svg)](https://github.com/OWNER/REPO/actions/workflows/ci.yml)
+[![CI](https://github.com/uca-spider/steel-industry-energy/actions/workflows/ci.yml/badge.svg)](https://github.com/uca-spider/steel-industry-energy/actions/workflows/ci.yml)
 
 Day-ahead electricity-consumption forecasting and `Load_Type` classification for the
 DAEWOO Steel 2018 dataset (UCI id 851, DOI 10.24432/C52G8C).
