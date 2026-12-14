@@ -52,7 +52,7 @@ uv run steel ingest           # unduh dari UCI, validasi, tulis parquet
 uv run steel train forecast   # / classify
 uv run steel evaluate         # pada validasi
 uv run steel evaluate --final # SEKALI, di M5
-uv run mlflow ui              # lihat eksperimen
+uv run mlflow ui --backend-store-uri sqlite:///mlruns.db   # lihat eksperimen
 ```
 
 ## Data

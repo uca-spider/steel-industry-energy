@@ -1,0 +1,56 @@
+{
+  "_meta": {
+    "data_sha256": "9b1cee6f9cb9cd9df2b95814ca90a9a2ff15b7f5f1fba0fae3c643e82072eacc",
+    "deviating_mask_from": "classify_schedule_holidays",
+    "git_commit": "afb531a",
+    "schedule_sha256": "3bb7f843dff58b76aac127b962fde7bebda57a5a7923e56e88fa95d67fbec601",
+    "split": "val",
+    "strongest_classify": "classify_schedule_holidays",
+    "strongest_forecast": "forecast_average_profile_4w"
+  },
+  "classify_majority": {
+    "accuracy": 0.5527777777777778,
+    "macro_f1": 0.23732856290995827,
+    "macro_f1_ci_high": 0.2626262626262626,
+    "macro_f1_ci_low": 0.21468926553672316,
+    "macro_f1_deviating_days": 0.2528735632183908
+  },
+  "classify_schedule": {
+    "accuracy": 0.8833333333333333,
+    "macro_f1": 0.8802083333333334,
+    "macro_f1_ci_high": 0.9612503601267647,
+    "macro_f1_ci_low": 0.7783279824418203,
+    "macro_f1_deviating_days": 0.19607843137254902
+  },
+  "classify_schedule_holidays": {
+    "accuracy": 0.9416666666666667,
+    "macro_f1": 0.9382716049382717,
+    "macro_f1_ci_high": 1.0,
+    "macro_f1_ci_low": 0.8589359888266129,
+    "macro_f1_deviating_days": 0.19607843137254902
+  },
+  "forecast_average_profile_4w": {
+    "daily_total_mae": 680.36715,
+    "mae": 9.6984421875,
+    "mae_ci_high": 12.008087465277779,
+    "mae_ci_low": 7.584409787326388,
+    "rmse": 18.398577522194234,
+    "wape": 0.4825506577311811
+  },
+  "forecast_last_week": {
+    "daily_total_mae": 870.9163333333335,
+    "mae": 11.691913194444444,
+    "mae_ci_high": 14.086069184027773,
+    "mae_ci_low": 9.299495659722222,
+    "rmse": 22.399122001176988,
+    "wape": 0.5817367668991986
+  },
+  "forecast_yesterday": {
+    "daily_total_mae": 999.5906666666668,
+    "mae": 12.6046875,
+    "mae_ci_high": 15.414728819444445,
+    "mae_ci_low": 9.82353923611111,
+    "rmse": 24.668868861437037,
+    "wape": 0.6271522916804516
+  }
+}

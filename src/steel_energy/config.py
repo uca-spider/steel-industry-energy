@@ -19,6 +19,16 @@ class DataConfig(BaseModel):
     processed_dir: Path
     manifest_path: Path
 
+    # Versioned calendar files, committed under data/external/.
+    holidays_path: Path = Path("data/external/kr_holidays_2018.csv")
+    schedule_path: Path = Path("data/external/tariff_periods.csv")
+
+    # Experiment tracking. MLflow has retired the ./mlruns file store, so the
+    # local store is a SQLite file; `mlflow ui` needs it as --backend-store-uri.
+    mlflow_db_path: Path = Path("mlruns.db")
+    mlflow_experiment: str = "steel-energy"
+    reports_dir: Path = Path("reports")
+
 
 def load_data_config(path: Path = Path("configs/data.yaml")) -> DataConfig:
     """Read ``path`` as YAML and validate it into a :class:`DataConfig`."""

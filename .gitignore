@@ -13,6 +13,7 @@ htmlcov/
 
 # experiment tracking & outputs
 mlruns/
+mlruns.db
 reports/final/
 
 # data: never commit raw/processed contents, but keep folder structure & manifest
@@ -24,7 +25,11 @@ data/processed/*
 data/external/*
 !data/external/.gitkeep
 !data/external/kr_holidays_2018.csv
+!data/external/tariff_periods.csv
 
 # os / editor
 .DS_Store
 Thumbs.db
+
+# superpowers execution scratch
+.superpowers/

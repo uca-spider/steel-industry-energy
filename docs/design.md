@@ -204,7 +204,7 @@ Semua alatnya gratis dan berjalan lokal. Setiap pilihan punya satu alasan yang b
 | Konfigurasi | YAML + pydantic-settings | Satu sumber kebenaran untuk split, fitur, dan model; tervalidasi tipe |
 | Model | scikit-learn, LightGBM | Kuat untuk data tabular, cepat, didukung SHAP |
 | Tuning | Optuna | Pencarian TPE dan pruning, terintegrasi dengan MLflow |
-| Pencatatan eksperimen | MLflow (penyimpanan file lokal) | Parameter, metrik, artefak, dan git commit per run |
+| Pencatatan eksperimen | MLflow (SQLite lokal, `mlruns.db`) | Parameter, metrik, artefak, dan git commit per run. MLflow sudah mempensiunkan penyimpanan file `./mlruns`, jadi backend lokalnya SQLite (diputuskan di M2) |
 | Interpretasi | SHAP | Penjelasan per fitur dan per prediksi |
 | CLI | Typer | `steel train`, `steel evaluate`, `steel predict` |
 | API | FastAPI + uvicorn | Endpoint `/forecast` dan `/classify` dengan skema pydantic |

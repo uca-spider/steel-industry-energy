@@ -78,10 +78,11 @@ mypy_path = "src"
 explicit_package_bases = true
 namespace_packages = true
 
-# NOTE: per-module `ignore_missing_imports` overrides for libraries without type
-# stubs (lightgbm, shap, mlflow, optuna, ucimlrepo, streamlit, sklearn) are added
-# in M2, once code actually imports them. Declaring them now makes mypy warn that
-# the sections are unused.
+# Libraries without type stubs. Only modules actually imported are listed here:
+# mypy warns about unused override sections, so entries are added per milestone.
+[[tool.mypy.overrides]]
+module = ["sklearn.*", "scipy.*"]
+ignore_missing_imports = true
 
 # ---- pytest ----
 [tool.pytest.ini_options]
