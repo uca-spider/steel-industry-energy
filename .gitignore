@@ -24,6 +24,7 @@ data/processed/*
 data/external/*
 !data/external/.gitkeep
 !data/external/kr_holidays_2018.csv
+!data/external/tariff_periods.csv
 
 # os / editor
 .DS_Store
