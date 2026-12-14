@@ -10,8 +10,11 @@ import pytest
 from steel_energy.data.holidays_kr import write_holidays_csv
 from steel_energy.evaluation.baseline_report import (
     CLASSIFY_BASELINES,
+    DEVIATING_MASK_SOURCE,
     FORECAST_BASELINES,
     evaluate_baselines,
+    report_meta,
+    strongest_baseline,
     write_baseline_report,
 )
 from steel_energy.models.schedule import build_schedule_table, write_schedule_table
@@ -105,3 +108,58 @@ def test_write_and_read_report_round_trip(tmp_path: Path) -> None:
     path = write_baseline_report(results, tmp_path / "baselines_validation.json")
 
     assert json.loads(path.read_text(encoding="utf-8")) == results
+
+
+def test_every_baseline_carries_a_bootstrap_interval(tmp_path: Path) -> None:
+    """design.md gates Task B on non-overlapping CIs, so they must be frozen."""
+    processed = _make_processed()
+    holidays_path, schedule_path = _external_files(processed, tmp_path)
+
+    results = evaluate_baselines(
+        processed, holidays_path=holidays_path, schedule_path=schedule_path
+    )
+
+    for name in FORECAST_BASELINES:
+        m = results[name]
+        assert m["mae_ci_low"] <= m["mae"] <= m["mae_ci_high"]
+    for name in CLASSIFY_BASELINES:
+        m = results[name]
+        assert m["macro_f1_ci_low"] <= m["macro_f1"] <= m["macro_f1_ci_high"]
+
+
+def test_strongest_baseline_picks_the_right_winner() -> None:
+    results = {
+        "forecast_a": {"mae": 12.0},
+        "forecast_b": {"mae": 9.0},
+        "classify_a": {"macro_f1": 0.5},
+        "classify_b": {"macro_f1": 0.9},
+    }
+
+    assert strongest_baseline(results, ["forecast_a", "forecast_b"], "mae") == "forecast_b"
+    assert strongest_baseline(results, ["classify_a", "classify_b"], "macro_f1") == "classify_b"
+
+
+def test_report_meta_names_the_strongest_baselines_and_the_mask_rule(tmp_path: Path) -> None:
+    processed = _make_processed()
+    holidays_path, schedule_path = _external_files(processed, tmp_path)
+    results = evaluate_baselines(
+        processed, holidays_path=holidays_path, schedule_path=schedule_path
+    )
+
+    meta = report_meta(results, split="val", schedule_path=schedule_path)
+
+    assert meta["split"] == "val"
+    assert meta["strongest_forecast"] in FORECAST_BASELINES
+    assert meta["strongest_classify"] in CLASSIFY_BASELINES
+    assert meta["deviating_mask_from"] == DEVIATING_MASK_SOURCE
+    assert len(meta["schedule_sha256"]) == 64
+
+
+def test_write_baseline_report_writes_undefined_metrics_as_null(tmp_path: Path) -> None:
+    results = {"x": {"mae": 1.5, "macro_f1_deviating_days": float("nan")}}
+
+    path = write_baseline_report(results, tmp_path / "r.json", meta={"split": "val"})
+    payload = json.loads(path.read_text(encoding="utf-8"))
+
+    assert payload["x"]["macro_f1_deviating_days"] is None
+    assert payload["_meta"]["split"] == "val"

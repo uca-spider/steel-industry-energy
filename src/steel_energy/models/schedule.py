@@ -75,10 +75,37 @@ def write_schedule_table(table: pd.DataFrame, path: Path) -> Path:
     return Path(path)
 
 
+BOOLEAN_WORDS = {
+    True: True,
+    False: False,
+    "True": True,
+    "False": False,
+    "true": True,
+    "false": False,
+}
+
+
 def load_schedule_table(path: Path) -> pd.DataFrame:
-    """Read a schedule table back, restoring the boolean ``winter`` column."""
+    """Read a schedule table back, restoring the boolean ``winter`` column.
+
+    ``astype(bool)`` would turn any non-empty string -- including ``"False"``
+    -- into True, so the column is mapped explicitly and anything unmappable
+    is an error rather than a silent season flip.
+    """
     table = pd.read_csv(path)
-    table["winter"] = table["winter"].astype(bool)
+
+    winter = table["winter"].map(BOOLEAN_WORDS)
+    if winter.isna().any():
+        bad = sorted({str(value) for value in table.loc[winter.isna(), "winter"]})
+        raise ValueError(f"schedule table has unparseable `winter` values: {bad}")
+    table["winter"] = winter.astype(bool)
+
+    duplicated = table.duplicated(KEY_COLUMNS)
+    if duplicated.any():
+        raise ValueError(
+            f"schedule table has {int(duplicated.sum())} duplicate {KEY_COLUMNS} keys; "
+            "each key must appear exactly once"
+        )
     return table
 
 

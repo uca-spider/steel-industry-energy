@@ -15,6 +15,12 @@ import pandas as pd
 SLOTS_PER_DAY = 96
 FORECAST_CUTOFF = pd.Timedelta("15min")
 
+#: Columns a forecast model may never see (CLAUDE.md rule #2). ``CO2(tCO2)`` is
+#: ``Usage_kWh`` times an emission factor -- the target in disguise -- and the
+#: actual ``Load_Type`` is banned as a forecast feature; only the rule-derived
+#: tariff period may stand in for it.
+BANNED_FORECAST_COLUMNS = ("CO2(tCO2)", "Load_Type")
+
 PredictFn = Callable[[pd.DataFrame, pd.Timestamp], np.ndarray]
 
 
@@ -33,10 +39,12 @@ def rolling_origin_forecast(
     Returns one row per (day, slot) with ``operational_day``, ``slot``,
     ``y_true`` and ``y_pred``.
     """
+    visible = df.drop(columns=list(BANNED_FORECAST_COLUMNS), errors="ignore")
+
     frames: list[pd.DataFrame] = []
     for target_day in days:
         day = pd.Timestamp(target_day)
-        history = df[df["timestamp"] <= forecast_time(day)]
+        history = visible[visible["timestamp"] <= forecast_time(day)]
         predictions = np.asarray(predict_fn(history, day), dtype=float)
         if predictions.shape != (SLOTS_PER_DAY,):
             raise ValueError(
@@ -45,8 +53,11 @@ def rolling_origin_forecast(
             )
 
         actual = df[df["operational_day"] == day].sort_values("slot")
-        if len(actual) != SLOTS_PER_DAY:
-            raise ValueError(f"expected {SLOTS_PER_DAY} actual rows for {day.date()}")
+        if actual["slot"].tolist() != list(range(SLOTS_PER_DAY)):
+            raise ValueError(
+                f"actual rows for {day.date()} must be slots 0-{SLOTS_PER_DAY - 1} exactly, "
+                f"got {len(actual)} rows with {actual['slot'].nunique()} distinct slots"
+            )
 
         frames.append(
             pd.DataFrame(

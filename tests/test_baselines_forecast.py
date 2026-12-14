@@ -75,3 +75,13 @@ def test_missing_source_day_raises() -> None:
 
     with pytest.raises(ValueError, match="2018-03-04"):
         last_week(history, pd.Timestamp("2018-03-11"))
+
+
+def test_average_profile_weekday_target_uses_every_weekday_in_the_window() -> None:
+    history = _make_history(24)
+    target = pd.Timestamp("2018-03-25") + pd.Timedelta(days=1)  # Monday 03-26
+
+    result = average_profile(history, target, weeks=1)
+
+    # Weekdays in 03-19..03-25 are offsets 18,19,20,21,22 (Mon-Fri); mean 20.
+    np.testing.assert_allclose(result, np.arange(SLOTS, dtype=float) + 2000.0)

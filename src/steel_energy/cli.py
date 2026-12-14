@@ -12,10 +12,12 @@ from steel_energy.data.load import build_processed, read_raw_csv, write_processe
 from steel_energy.evaluation.baseline_report import (
     PRIMARY_METRIC,
     evaluate_baselines,
+    report_meta,
     write_baseline_report,
 )
-from steel_energy.evaluation.splits import Split
+from steel_energy.evaluation.splits import Split, select_split
 from steel_energy.evaluation.tracking import log_run, sqlite_uri
+from steel_energy.models.schedule import build_schedule_table, write_schedule_table
 
 BASELINE_REPORT_NAME = "baselines_validation.json"
 
@@ -40,6 +42,24 @@ def ingest(
     out = cfg.processed_dir / "steel.parquet"
     write_processed_parquet(df, out)
     typer.echo(f"ingested {len(df)} rows -> {out}")
+
+
+@app.command(name="build-schedule")
+def build_schedule(config: Path = Path("configs/data.yaml")) -> None:
+    """Regenerate the tariff-period table from the training split alone.
+
+    The table is a committed artifact, so it needs a code path that recreates
+    it; `tests/test_schedule.py` asserts the committed file still matches.
+    """
+    cfg = load_data_config(config)
+    processed_path = cfg.processed_dir / "steel.parquet"
+    if not processed_path.is_file():
+        raise typer.BadParameter(f"{processed_path} is absent; run `steel ingest` first")
+
+    train = select_split(pd.read_parquet(processed_path), Split.TRAIN)
+    table = build_schedule_table(train)
+    out = write_schedule_table(table, cfg.schedule_path)
+    typer.echo(f"built {len(table)} schedule keys from {len(train)} training rows -> {out}")
 
 
 @app.command()
@@ -75,6 +95,15 @@ def evaluate(
         primary = PRIMARY_METRIC[name]
         typer.echo(f"{name:<34} {primary}={metrics[primary]:.6f}")
 
+    meta = report_meta(
+        results,
+        split=Split.VAL.value,
+        schedule_path=cfg.schedule_path,
+        manifest_path=cfg.manifest_path,
+    )
+    typer.echo(f"strongest forecast: {meta['strongest_forecast']}")
+    typer.echo(f"strongest classifier: {meta['strongest_classify']}")
+
     if freeze:
-        path = write_baseline_report(results, cfg.reports_dir / BASELINE_REPORT_NAME)
+        path = write_baseline_report(results, cfg.reports_dir / BASELINE_REPORT_NAME, meta=meta)
         typer.echo(f"froze {len(results)} baselines -> {path}")

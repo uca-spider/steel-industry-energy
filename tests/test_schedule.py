@@ -1,7 +1,10 @@
 from pathlib import Path
 
 import pandas as pd
+import pytest
 
+from steel_energy.config import load_data_config
+from steel_energy.evaluation.splits import Split, select_split
 from steel_energy.models.schedule import (
     apply_schedule_table,
     build_schedule_table,
@@ -72,3 +75,54 @@ def test_round_trip(tmp_path: Path) -> None:
     path = write_schedule_table(table, tmp_path / "tariff_periods.csv")
     back = load_schedule_table(path)
     pd.testing.assert_frame_equal(back, table)
+
+
+def test_load_schedule_table_reads_booleans(tmp_path: Path) -> None:
+    path = tmp_path / "table.csv"
+    path.write_text(
+        "winter,day_type,slot,Load_Type\nTrue,Weekday,0,Light_Load\nFalse,Weekday,1,Medium_Load\n",
+        encoding="utf-8",
+    )
+
+    table = load_schedule_table(path)
+
+    assert table["winter"].tolist() == [True, False]
+
+
+def test_load_schedule_table_rejects_an_unparseable_winter_value(tmp_path: Path) -> None:
+    """`astype(bool)` would silently turn "maybe" into True."""
+    path = tmp_path / "bad.csv"
+    path.write_text(
+        "winter,day_type,slot,Load_Type\nmaybe,Weekday,0,Light_Load\n",
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValueError, match="winter"):
+        load_schedule_table(path)
+
+
+def test_load_schedule_table_rejects_duplicate_keys(tmp_path: Path) -> None:
+    path = tmp_path / "dupes.csv"
+    path.write_text(
+        "winter,day_type,slot,Load_Type\nFalse,Weekday,0,Light_Load\nFalse,Weekday,0,Medium_Load\n",
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValueError, match="duplicate"):
+        load_schedule_table(path)
+
+
+def test_committed_schedule_table_matches_a_train_only_rebuild() -> None:
+    """The committed CSV must be reproducible from the train split alone."""
+    cfg = load_data_config()
+    processed = cfg.processed_dir / "steel.parquet"
+    if not processed.is_file() or not Path(cfg.schedule_path).is_file():
+        pytest.skip("processed parquet or schedule table absent")
+
+    train = select_split(pd.read_parquet(processed), Split.TRAIN)
+    rebuilt = build_schedule_table(train)
+    committed = load_schedule_table(cfg.schedule_path)
+
+    pd.testing.assert_frame_equal(
+        rebuilt.reset_index(drop=True), committed.reset_index(drop=True), check_dtype=False
+    )

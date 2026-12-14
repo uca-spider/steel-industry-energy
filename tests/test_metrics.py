@@ -3,11 +3,13 @@ import math
 import numpy as np
 import pytest
 
+from steel_energy.data.schema import LOAD_TYPES
 from steel_energy.evaluation.metrics import (
     accuracy,
     daily_total_mae,
     interval_coverage,
     macro_f1,
+    macro_f1_encoded,
     macro_f1_on_subset,
     mae,
     per_class_f1,
@@ -78,3 +80,37 @@ def test_macro_f1_on_subset_is_nan_when_nothing_is_masked() -> None:
     mask = np.array([False, False])
 
     assert np.isnan(macro_f1_on_subset(y_true, y_pred, mask))
+
+
+def test_macro_f1_averages_over_the_fixed_label_set() -> None:
+    """The denominator is the schema's three classes, not whatever appeared.
+
+    Two models scored on the same rows must share a denominator, or a model
+    that emits an extra class is penalised for it (review finding 5).
+    """
+    y_true = ["Light_Load", "Maximum_Load"]
+    conservative = ["Light_Load", "Maximum_Load"]
+    extra_class = ["Light_Load", "Medium_Load"]
+
+    assert macro_f1(y_true, conservative) == pytest.approx(2 / 3)
+    assert set(per_class_f1(y_true, extra_class)) == set(LOAD_TYPES)
+
+
+def test_macro_f1_encoded_agrees_with_the_sklearn_version() -> None:
+    """The fast path used inside the bootstrap must match the reported metric."""
+    rng = np.random.default_rng(42)
+    for _ in range(25):
+        true_codes = rng.integers(0, len(LOAD_TYPES), size=200)
+        pred_codes = rng.integers(0, len(LOAD_TYPES), size=200)
+        labels = np.array(LOAD_TYPES)
+
+        assert macro_f1_encoded(true_codes, pred_codes) == pytest.approx(
+            macro_f1(labels[true_codes], labels[pred_codes])
+        )
+
+
+def test_macro_f1_encoded_handles_a_class_nobody_predicts() -> None:
+    true_codes = np.array([0, 0, 1, 1])
+    pred_codes = np.array([0, 0, 1, 1])
+
+    assert macro_f1_encoded(true_codes, pred_codes) == pytest.approx(2 / 3)

@@ -66,19 +66,25 @@ def average_profile(
     *,
     weeks: int = DEFAULT_WEEKS,
 ) -> np.ndarray:
-    """Per-slot mean over the last ``weeks`` days of the target's day type."""
+    """Per-slot mean over every same-day-type day in the last ``weeks`` weeks.
+
+    design.md defines this as "the last 4 weeks", so the window is calendar
+    weeks, not the last four days of that type: a Weekday target averages
+    roughly 20 weekdays, not 4.
+    """
     day = pd.Timestamp(target_day)
+    window_start = day - pd.Timedelta(days=7 * weeks)
     known = pd.DatetimeIndex(sorted(history["operational_day"].unique()))
-    earlier = known[known < day]
+    earlier = known[(known < day) & (known >= window_start)]
     if len(earlier) == 0:
-        raise ValueError(f"history has no day before {day.date()}")
+        raise ValueError(f"history has no day in the {weeks} week(s) before {day.date()}")
 
     target_type = day_type(pd.Series([day])).iloc[0]
     types = day_type(pd.Series(earlier))
-    same_type = earlier[(types == target_type).to_numpy()]
-    if len(same_type) == 0:
-        raise ValueError(f"history has no {target_type} before source day {day.date()}")
-
-    chosen = same_type[-weeks:]
+    chosen = earlier[(types == target_type).to_numpy()]
+    if len(chosen) == 0:
+        raise ValueError(
+            f"history has no {target_type} in the {weeks} week(s) before source day {day.date()}"
+        )
     profiles = [_fill_from_latest_known(_day_profile(history, d), history) for d in chosen]
     return np.asarray(np.vstack(profiles).mean(axis=0), dtype=float)

@@ -3,7 +3,7 @@ import pandas as pd
 import pytest
 
 from steel_energy.evaluation.backtest import (
-    PredictFn,
+    SLOTS_PER_DAY,
     forecast_time,
     rolling_origin_forecast,
 )
@@ -73,5 +73,38 @@ def test_predict_fn_returning_wrong_length_raises() -> None:
         rolling_origin_forecast(df, days, too_short)
 
 
-def test_predict_fn_type_is_exported() -> None:
-    assert PredictFn is not None
+def test_history_carries_no_banned_column() -> None:
+    """The harness enforces the column dimension of rule 2, not just time."""
+    df = make_frame(n_days=3)
+    df["CO2(tCO2)"] = 1e9
+    df["Load_Type"] = "Maximum_Load"
+    df["Lagging_Current_Power_Factor"] = 70.0
+    seen: list[set[str]] = []
+
+    def spy(history: pd.DataFrame, target_day: pd.Timestamp) -> np.ndarray:
+        seen.append(set(history.columns))
+        return np.zeros(SLOTS_PER_DAY)
+
+    rolling_origin_forecast(df, pd.DatetimeIndex([pd.Timestamp("2018-01-03")]), spy)
+
+    assert seen
+    for columns in seen:
+        assert "CO2(tCO2)" not in columns
+        assert "Load_Type" not in columns
+        # Legal-as-a-lag columns still come through.
+        assert "Lagging_Current_Power_Factor" in columns
+        assert "Usage_kWh" in columns
+
+
+def test_duplicated_slot_in_actuals_raises() -> None:
+    """96 rows is not enough: they must be slots 0..95 exactly."""
+    df = make_frame(n_days=3)
+    target = pd.Timestamp("2018-01-03")
+    day_rows = df["operational_day"] == target
+    first_index = df.index[day_rows][0]
+    df.loc[first_index, "slot"] = 1  # now slot 1 twice, slot 0 missing
+
+    with pytest.raises(ValueError, match="slots 0-95"):
+        rolling_origin_forecast(
+            df, pd.DatetimeIndex([target]), lambda h, d: np.zeros(SLOTS_PER_DAY)
+        )

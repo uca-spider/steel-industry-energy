@@ -31,6 +31,37 @@ def block_bootstrap_ci(
     return float(low), float(high)
 
 
+def block_bootstrap_ci_rows(
+    day_ids: np.ndarray,
+    statistic: Callable[[np.ndarray], float],
+    *,
+    n_resamples: int = 2000,
+    alpha: float = 0.05,
+    seed: int = 42,
+) -> tuple[float, float]:
+    """Percentile CI for a statistic pooled over rows, resampling whole days.
+
+    ``day_ids`` gives each row's day. Days are drawn with replacement and
+    ``statistic`` is called with the resulting row positions, so statistics
+    that are not an average of per-day values -- a pooled macro-F1, say --
+    still get an interval around the number actually reported.
+    """
+    ids = np.asarray(day_ids)
+    if ids.size == 0:
+        raise ValueError("day_ids is empty")
+
+    unique_days, inverse = np.unique(ids, return_inverse=True)
+    rows_by_day = [np.flatnonzero(inverse == index) for index in range(unique_days.size)]
+
+    rng = np.random.default_rng(seed)
+    draws = rng.integers(0, unique_days.size, size=(n_resamples, unique_days.size))
+    estimates = np.array(
+        [float(statistic(np.concatenate([rows_by_day[day] for day in draw]))) for draw in draws]
+    )
+    low, high = np.quantile(estimates, [alpha / 2, 1 - alpha / 2])
+    return float(low), float(high)
+
+
 def diebold_mariano(
     errors_a: np.ndarray,
     errors_b: np.ndarray,
@@ -48,10 +79,17 @@ def diebold_mariano(
     if loss_a.shape != loss_b.shape:
         raise ValueError("error arrays must have the same shape")
 
+    if np.isnan(loss_a).any() or np.isnan(loss_b).any():
+        raise ValueError("error arrays must not contain NaN")
+
     differential = loss_a - loss_b
     n = differential.size
+    if n < 2:
+        # A single day carries no dispersion, so no p-value can be defended.
+        return float("nan"), float("nan")
+
     mean = float(np.mean(differential))
-    variance = float(np.var(differential, ddof=1)) if n > 1 else 0.0
+    variance = float(np.var(differential, ddof=1))
 
     if variance == 0.0:
         if mean == 0.0:
