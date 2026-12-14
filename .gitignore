@@ -30,3 +30,6 @@ data/external/*
 # os / editor
 .DS_Store
 Thumbs.db
+
+# superpowers execution scratch
+.superpowers/
