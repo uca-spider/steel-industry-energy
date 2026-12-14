@@ -23,6 +23,7 @@ data/processed/*
 !data/processed/.gitkeep
 data/external/*
 !data/external/.gitkeep
+!data/external/kr_holidays_2018.csv
 
 # os / editor
 .DS_Store

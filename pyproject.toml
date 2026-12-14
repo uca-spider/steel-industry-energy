@@ -33,8 +33,8 @@ dependencies = [
   "streamlit>=1.39",
 ]
 
-# NOTE: the `steel` console entry point (steel_energy.cli:app) is added in M1,
-# once cli.py exists. Declaring it now would point at a missing module.
+[project.scripts]
+steel = "steel_energy.cli:app"
 
 [dependency-groups]
 dev = [
@@ -87,3 +87,6 @@ namespace_packages = true
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+markers = [
+  "integration: tests that need network access (skipped when offline)",
+]

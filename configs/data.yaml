@@ -1,0 +1,18 @@
+# Data-layer configuration for `steel ingest`.
+# UCI Machine Learning Repository, dataset 851 (DOI 10.24432/C52G8C).
+
+dataset_id: 851
+
+# Primary source: the UCI static zip for dataset 851 (raw CSV bytes).
+uci_zip_url: https://archive.ics.uci.edu/static/public/851/steel+industry+energy+consumption.zip
+
+# Fallback mirror, accepted only if its SHA-256 matches `mirror_sha256`.
+mirror_url: https://raw.githubusercontent.com/Hokfu/Energy-Consumption-Model/main/Steel_industry_data.csv
+mirror_sha256: 22b56aec08df4d0d2a4e18203e86c680b414c7aa46b3bbde5030e9db625f51cb
+
+raw_csv_name: Steel_industry_data.csv
+expected_rows: 35040
+
+raw_dir: data/raw
+processed_dir: data/processed
+manifest_path: data/raw/MANIFEST
