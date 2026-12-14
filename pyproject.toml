@@ -81,7 +81,7 @@ namespace_packages = true
 # Libraries without type stubs. Only modules actually imported are listed here:
 # mypy warns about unused override sections, so entries are added per milestone.
 [[tool.mypy.overrides]]
-module = ["sklearn.*"]
+module = ["sklearn.*", "scipy.*"]
 ignore_missing_imports = true
 
 # ---- pytest ----
