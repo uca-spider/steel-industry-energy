@@ -1,5 +1,10 @@
+import os
+
 import pandas as pd
 import pytest
+
+# MLflow prints a skill hint to stderr on import; keep the gate output pristine.
+os.environ.setdefault("MLFLOW_DISABLE_AGENT_HINT", "1")
 
 from steel_energy.data.timestamps import operational_day, slot_of_day
 
