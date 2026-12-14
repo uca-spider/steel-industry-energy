@@ -87,3 +87,6 @@ namespace_packages = true
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+markers = [
+  "integration: tests that need network access (skipped when offline)",
+]
