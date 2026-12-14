@@ -69,3 +69,12 @@ def test_macro_f1_on_subset_ignores_unmasked_rows() -> None:
     mask = np.array([False, False, False, True, True, True])
     assert macro_f1_on_subset(y_true, y_pred, mask) == pytest.approx(5 / 9)
     assert macro_f1(y_true, y_pred) == pytest.approx(0.8222222222222222)
+
+
+def test_macro_f1_on_subset_is_nan_when_nothing_is_masked() -> None:
+    """A baseline that never deviates leaves the subset empty, not broken."""
+    y_true = ["Light_Load", "Medium_Load"]
+    y_pred = ["Light_Load", "Medium_Load"]
+    mask = np.array([False, False])
+
+    assert np.isnan(macro_f1_on_subset(y_true, y_pred, mask))

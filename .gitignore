@@ -13,6 +13,7 @@ htmlcov/
 
 # experiment tracking & outputs
 mlruns/
+mlruns.db
 reports/final/
 
 # data: never commit raw/processed contents, but keep folder structure & manifest

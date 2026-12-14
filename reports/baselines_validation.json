@@ -1,0 +1,35 @@
+{
+  "classify_majority": {
+    "accuracy": 0.5527777777777778,
+    "macro_f1": 0.23732856290995827,
+    "macro_f1_deviating_days": 0.29743589743589743
+  },
+  "classify_schedule": {
+    "accuracy": 0.8833333333333333,
+    "macro_f1": 0.8802083333333334,
+    "macro_f1_deviating_days": 0.19607843137254902
+  },
+  "classify_schedule_holidays": {
+    "accuracy": 0.9416666666666667,
+    "macro_f1": 0.9382716049382717,
+    "macro_f1_deviating_days": 0.2764227642276423
+  },
+  "forecast_average_profile_4w": {
+    "daily_total_mae": 672.6830000000002,
+    "mae": 9.844868055555557,
+    "rmse": 17.890234159728895,
+    "wape": 0.48983614725341973
+  },
+  "forecast_last_week": {
+    "daily_total_mae": 870.9163333333335,
+    "mae": 11.691913194444444,
+    "rmse": 22.399122001176988,
+    "wape": 0.5817367668991986
+  },
+  "forecast_yesterday": {
+    "daily_total_mae": 999.5906666666668,
+    "mae": 12.6046875,
+    "rmse": 24.668868861437037,
+    "wape": 0.6271522916804516
+  }
+}

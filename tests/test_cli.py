@@ -52,3 +52,24 @@ def test_cli_ingest_writes_processed(tmp_path: Path, monkeypatch: pytest.MonkeyP
     parquets = list((tmp_path / "processed").glob("*.parquet"))
     assert len(parquets) == 1
     assert len(pd.read_parquet(parquets[0])) == 192
+
+
+def test_cli_evaluate_rejects_missing_processed_data(tmp_path: Path) -> None:
+    cfg_yaml = tmp_path / "data.yaml"
+    cfg_yaml.write_text(
+        "dataset_id: 851\n"
+        "uci_zip_url: https://example.test/uci.zip\n"
+        "mirror_url: https://example.test/mirror.csv\n"
+        "mirror_sha256: x\n"
+        "raw_csv_name: Steel_industry_data.csv\n"
+        "expected_rows: 192\n"
+        f"raw_dir: {(tmp_path / 'raw').as_posix()}\n"
+        f"processed_dir: {(tmp_path / 'processed').as_posix()}\n"
+        f"manifest_path: {(tmp_path / 'raw' / 'MANIFEST').as_posix()}\n",
+        encoding="utf-8",
+    )
+
+    result = runner.invoke(app, ["evaluate", "--config", str(cfg_yaml)])
+
+    assert result.exit_code != 0
+    assert "steel ingest" in result.output

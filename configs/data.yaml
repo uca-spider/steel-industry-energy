@@ -16,3 +16,13 @@ expected_rows: 35040
 raw_dir: data/raw
 processed_dir: data/processed
 manifest_path: data/raw/MANIFEST
+
+# Versioned calendar files (committed; see CLAUDE.md rule #6 - one feature builder).
+holidays_path: data/external/kr_holidays_2018.csv
+schedule_path: data/external/tariff_periods.csv
+
+# Experiment tracking. MLflow retired the ./mlruns file store, so the local
+# store is SQLite: `uv run mlflow ui --backend-store-uri sqlite:///mlruns.db`.
+mlflow_db_path: mlruns.db
+mlflow_experiment: steel-energy
+reports_dir: reports

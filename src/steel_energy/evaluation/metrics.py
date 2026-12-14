@@ -72,8 +72,14 @@ def per_class_f1(y_true: ArrayLike, y_pred: ArrayLike) -> dict[str, float]:
 
 
 def macro_f1_on_subset(y_true: ArrayLike, y_pred: ArrayLike, mask: ArrayLike) -> float:
-    """Macro-F1 restricted to ``mask`` — the deviating-day score."""
+    """Macro-F1 restricted to ``mask`` — the deviating-day score.
+
+    Returns NaN when ``mask`` selects nothing: a baseline with no deviating
+    days has an undefined deviating-day score, not a perfect one.
+    """
     selector = np.asarray(mask, dtype=bool)
+    if not selector.any():
+        return float("nan")
     true = np.asarray(y_true)[selector]
     pred = np.asarray(y_pred)[selector]
     return macro_f1(true, pred)

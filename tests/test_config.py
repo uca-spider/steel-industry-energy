@@ -26,3 +26,11 @@ manifest_path: data/raw/MANIFEST
     assert cfg.mirror_sha256 == "22b56aec08df4d0d2a4e18203e86c680b414c7aa46b3bbde5030e9db625f51cb"
     assert cfg.raw_dir == Path("data/raw")
     assert cfg.manifest_path == Path("data/raw/MANIFEST")
+
+
+def test_config_exposes_external_paths() -> None:
+    cfg = load_data_config()
+
+    assert cfg.holidays_path == Path("data/external/kr_holidays_2018.csv")
+    assert cfg.schedule_path == Path("data/external/tariff_periods.csv")
+    assert isinstance(cfg.mlflow_db_path, Path)
