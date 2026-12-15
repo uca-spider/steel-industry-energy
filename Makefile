@@ -14,13 +14,16 @@ format:             ## auto-fix lint issues + format
 typecheck:          ## mypy (paths configured in pyproject.toml)
 	uv run mypy
 
-test:               ## pytest
-	uv run pytest
+test:               ## pytest, offline only (no network)
+	uv run pytest -m "not integration"
 
-check: lint typecheck test   ## M0 gate: lint + type check + tests
+test-integration:   ## pytest including tests that download from UCI
+	uv run pytest -m integration
+
+check: lint typecheck test   ## gate: lint + type check + offline tests
 
 clean:              ## remove caches
 	rm -rf .pytest_cache .mypy_cache .ruff_cache .coverage htmlcov
 	find . -type d -name __pycache__ -prune -exec rm -rf {} +
 
-.PHONY: install lint format typecheck test check clean
+.PHONY: install lint format typecheck test test-integration check clean
