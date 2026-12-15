@@ -13,6 +13,7 @@ Later milestones extend this file as the feature builder grows; for now it
 pins what the M2 harness and baselines guarantee.
 """
 
+from collections.abc import Callable
 from itertools import pairwise
 from pathlib import Path
 
@@ -161,9 +162,20 @@ def _calendars() -> dict[str, object]:
     }
 
 
-def test_features_ignore_everything_after_the_forecast_time() -> None:
+#: Both frames, so the repo's most important test runs in CI too. `data/processed`
+#: is git-ignored and CI never ingests, so a real-parquet-only test silently
+#: skips there -- which is how this guarantee would quietly stop being checked.
+FRAME_SOURCES = pytest.mark.parametrize(
+    "frame_factory", [_synthetic, _processed], ids=["synthetic", "real"]
+)
+
+
+@FRAME_SOURCES
+def test_features_ignore_everything_after_the_forecast_time(
+    frame_factory: Callable[[], pd.DataFrame],
+) -> None:
     """Multiply every post-cutoff row by 1000; not one feature may move."""
-    df = _processed()
+    df = frame_factory()
     calendars = _calendars()
     target = pd.Timestamp("2018-09-20")
 
@@ -179,8 +191,11 @@ def test_features_ignore_everything_after_the_forecast_time() -> None:
     pd.testing.assert_frame_equal(clean, after)
 
 
-def test_features_never_read_banned_columns() -> None:
-    df = _processed()
+@FRAME_SOURCES
+def test_features_never_read_banned_columns(
+    frame_factory: Callable[[], pd.DataFrame],
+) -> None:
+    df = frame_factory()
     calendars = _calendars()
     target = pd.Timestamp("2018-09-20")
 

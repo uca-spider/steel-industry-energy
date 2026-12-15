@@ -15,19 +15,21 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pandas as pd
+from numpy.typing import ArrayLike
 
 from steel_energy.data.ingest import sha256_file
 from steel_energy.evaluation.backtest import rolling_origin_forecast
-from steel_energy.evaluation.baseline_report import forecast_metrics
+from steel_energy.evaluation.baseline_report import FORECAST_BASELINES, forecast_metrics
 from steel_energy.evaluation.metrics import interval_coverage
+from steel_energy.evaluation.stats import diebold_mariano
 from steel_energy.evaluation.tracking import git_commit, raw_data_sha256
 from steel_energy.features.build import build_training_matrix
 from steel_energy.models.forecast_lgbm import fit_lgbm, fit_quantile_lgbm
 from steel_energy.models.forecast_ridge import fit_ridge
 from steel_energy.models.forecast_twostage import fit_two_stage
 from steel_energy.models.forecaster import Forecaster, as_predict_fn
-from steel_energy.models.schedule import build_schedule_table
 
 #: The strongest M2 baseline, from reports/baselines_validation.json.
 BASELINE_TO_BEAT = "forecast_average_profile_4w"
@@ -72,22 +74,48 @@ LADDER: tuple[tuple[str, Fitter], ...] = (
 )
 
 
+def daily_absolute_errors(scored: pd.DataFrame) -> pd.Series:
+    """One mean absolute error per operational day, for the Diebold-Mariano test.
+
+    design.md requires the forecast comparison to run on *daily* errors, so the
+    96 intervals of a day collapse to one observation rather than being treated
+    as 96 independent ones.
+    """
+    error = (scored["y_pred"] - scored["y_true"]).abs()
+    return error.groupby(scored["operational_day"]).mean()
+
+
+def compare_daily_errors(errors_a: ArrayLike, errors_b: ArrayLike) -> tuple[float, float]:
+    """Diebold-Mariano statistic and p-value; negative means A has lower loss."""
+    return diebold_mariano(np.asarray(errors_a, dtype=float), np.asarray(errors_b, dtype=float))
+
+
 def run_ladder(
     processed: pd.DataFrame,
     *,
     train_days: pd.DatetimeIndex,
     score_days: pd.DatetimeIndex,
     holidays: set[pd.Timestamp],
-    schedule_table: pd.DataFrame | None = None,
+    schedule_table: pd.DataFrame,
     tuned_params: dict[str, Any] | None = None,
     seed: int = 42,
+    scored_out: dict[str, pd.DataFrame] | None = None,
 ) -> dict[str, dict[str, float]]:
     """Fit every ladder stage on ``train_days`` and score it on ``score_days``.
 
     Scoring goes through :func:`rolling_origin_forecast`, so the 23:45 cutoff
     holds by construction rather than by the caller remembering it.
+
+    ``schedule_table`` is required on purpose. It used to fall back to
+    :func:`build_schedule_table` over the whole frame, but that derives the
+    tariff period from the modal *actual* ``Load_Type`` -- banned as a forecast
+    feature by rule 2 -- and would have read the locked test split to do it.
+    Callers pass the committed table.
+
+    Pass ``scored_out`` to receive each stage's scored frame, which is what
+    the mandatory error analysis runs on.
     """
-    table = build_schedule_table(processed) if schedule_table is None else schedule_table
+    table = schedule_table
 
     X_train, y_train = build_training_matrix(
         processed, train_days, holidays=holidays, schedule_table=table
@@ -95,12 +123,31 @@ def run_ladder(
     # The harness may only see days up to the last scored one.
     usable = processed[processed["operational_day"] <= score_days[-1]]
 
+    # The baseline is scored through the same harness so the Diebold-Mariano
+    # comparison the spec mandates has a like-for-like opponent.
+    baseline_scored = rolling_origin_forecast(
+        usable, score_days, FORECAST_BASELINES[BASELINE_TO_BEAT]
+    )
+    baseline_daily = daily_absolute_errors(baseline_scored)
+
     results: dict[str, dict[str, float]] = {}
+    previous_daily: pd.Series | None = None
     for name, fitter in LADDER:
         model = fitter(X_train, y_train, tuned_params, seed)
         predict_fn = as_predict_fn(model, holidays=holidays, schedule_table=table)
         scored = rolling_origin_forecast(usable, score_days, predict_fn)
         metrics = forecast_metrics(scored)
+
+        # A lower MAE is not a result until the spec's own test says it is.
+        daily = daily_absolute_errors(scored)
+        statistic, p_value = compare_daily_errors(daily, baseline_daily)
+        metrics["dm_vs_baseline_stat"] = statistic
+        metrics["dm_vs_baseline_p"] = p_value
+        if previous_daily is not None:
+            statistic, p_value = compare_daily_errors(daily, previous_daily)
+            metrics["dm_vs_previous_stat"] = statistic
+            metrics["dm_vs_previous_p"] = p_value
+        previous_daily = daily
 
         if name == QUANTILE_STAGE:
             X_score, y_score = build_training_matrix(
@@ -112,6 +159,8 @@ def run_ladder(
             )
 
         results[name] = metrics
+        if scored_out is not None:
+            scored_out[name] = scored
 
     return results
 
@@ -123,7 +172,10 @@ def ladder_verdict(
 ) -> dict[str, str]:
     """Per-stage keep/drop, plus the gate verdict. Never rounds in our favour."""
     verdict: dict[str, str] = {}
-    previous: float | None = None
+    # Rule 3's bar at stage 0 is the strongest baseline, not "anything goes":
+    # without it the first stage is kept unconditionally and the frozen report
+    # says "kept" beside a model that loses to the baseline it must beat.
+    previous: float | None = baseline_mae
     for name, _ in LADDER:
         if name not in results:
             continue

@@ -4,6 +4,9 @@ design.md makes this mandatory: a headline MAE hides whether the model fails on
 a few shutdown days or steadily across every shift.
 """
 
+import json
+from pathlib import Path
+
 import pandas as pd
 import pytest
 
@@ -91,3 +94,20 @@ def test_worst_days_explain_each_day() -> None:
 
     for column in ("is_holiday", "day_type", "was_production_day", "mae"):
         assert result[column].notna().all(), column
+
+
+def test_the_report_bundles_every_mandatory_breakdown(tmp_path: Path) -> None:
+    """design.md makes these four breakdowns mandatory for every forecast model.
+
+    Before this existed the module had no caller outside its own tests, so the
+    analysis could not be refreshed when the model changed -- and it silently
+    went stale once already.
+    """
+    from steel_energy.evaluation.error_analysis import write_error_analysis
+
+    path = write_error_analysis(_scored({3: 5.0}), tmp_path / "ea.json", holidays=set())
+
+    report = json.loads(path.read_text(encoding="utf-8"))
+    assert set(report) == {"by_hour", "by_weekday", "by_day_class", "worst_days"}
+    assert len(report["by_hour"]) == 24
+    assert report["worst_days"][0]["operational_day"] == "2018-01-04"

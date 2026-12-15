@@ -9,6 +9,11 @@ Every function takes the scored frame produced by
 ``operational_day``, ``slot``, ``y_true``, ``y_pred``.
 """
 
+import json
+from collections.abc import Hashable
+from pathlib import Path
+from typing import Any
+
 import pandas as pd
 
 from steel_energy.features.aggregates import PRODUCTION_DAY_KWH
@@ -83,3 +88,41 @@ def worst_days(
 
     ordered = per_day.sort_values("daily_total_error", ascending=False, ignore_index=True)
     return ordered.head(n)
+
+
+def error_analysis_report(
+    scored: pd.DataFrame,
+    *,
+    holidays: set[pd.Timestamp],
+    n_worst: int = 10,
+) -> dict[str, list[dict[Hashable, Any]]]:
+    """All four mandatory breakdowns as JSON-ready records."""
+    return {
+        "by_hour": error_by_hour(scored).to_dict(orient="records"),
+        "by_weekday": error_by_weekday(scored).to_dict(orient="records"),
+        "by_day_class": error_by_day_class(scored, holidays=holidays).to_dict(orient="records"),
+        "worst_days": worst_days(scored, n_worst, holidays=holidays)
+        .assign(operational_day=lambda frame: frame["operational_day"].dt.strftime("%Y-%m-%d"))
+        .to_dict(orient="records"),
+    }
+
+
+def write_error_analysis(
+    scored: pd.DataFrame,
+    path: Path,
+    *,
+    holidays: set[pd.Timestamp],
+    n_worst: int = 10,
+) -> Path:
+    """Freeze the breakdowns next to the ladder report and return the path.
+
+    A number published in the README has to be regenerable by a command, or it
+    goes stale the next time the model is retrained.
+    """
+    report = error_analysis_report(scored, holidays=holidays, n_worst=n_worst)
+    destination = Path(path)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination.write_text(
+        json.dumps(report, indent=2, sort_keys=True, default=str) + "\n", encoding="utf-8"
+    )
+    return destination

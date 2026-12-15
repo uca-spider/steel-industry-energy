@@ -2,6 +2,7 @@
 
 import numpy as np
 import pandas as pd
+import pytest
 
 from steel_energy.evaluation.backtest import SLOTS_PER_DAY
 from steel_energy.evaluation.metrics import interval_coverage, mae
@@ -104,6 +105,17 @@ def test_quantiles_never_cross() -> None:
     assert (bands["p50"] <= bands["p90"]).all()
 
 
+@pytest.mark.xfail(
+    strict=True,
+    reason=(
+        "known defect: LightGBM quantile intervals are too narrow here. They cover "
+        "~0.63 against a nominal 0.80, on this fixture and on the real validation "
+        "split alike (reports/forecast_validation.json records 0.629167), so the M3 "
+        "coverage gate is missed. Widening the band to hide this is not the fix; "
+        "calibration is, and it is M5 work. strict=True so that the day coverage is "
+        "fixed this test fails and forces the marker off."
+    ),
+)
 def test_coverage_is_near_the_nominal_80_percent() -> None:
     df = _processed(noise_scale=6.0)
     X_train, y_train = _matrix(df, 20, 60)
@@ -113,7 +125,19 @@ def test_coverage_is_near_the_nominal_80_percent() -> None:
     bands = model.predict_quantiles(X_val)
 
     coverage = interval_coverage(y_val, bands["p10"], bands["p90"])
-    assert 0.60 <= coverage <= 0.95
+    assert 0.70 <= coverage <= 0.90
+
+
+def test_the_measured_coverage_shortfall_is_pinned() -> None:
+    """Pins today's real behaviour, so a calibration change is visible."""
+    df = _processed(noise_scale=6.0)
+    X_train, y_train = _matrix(df, 20, 60)
+    X_val, y_val = _matrix(df, 60, 70)
+
+    bands = fit_quantile_lgbm(X_train, y_train).predict_quantiles(X_val)
+
+    coverage = interval_coverage(y_val, bands["p10"], bands["p90"])
+    assert coverage == pytest.approx(0.628125, abs=0.02)
 
 
 def test_predict_returns_the_median() -> None:

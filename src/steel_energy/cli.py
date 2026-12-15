@@ -16,6 +16,7 @@ from steel_energy.evaluation.baseline_report import (
     report_meta,
     write_baseline_report,
 )
+from steel_energy.evaluation.error_analysis import write_error_analysis
 from steel_energy.evaluation.forecast_report import (
     TARGET_MAE,
     forecast_report_meta,
@@ -168,6 +169,7 @@ def train(
         )
         typer.echo(f"tuned on train CV: mae={cv_mae:.6f} params={tuned_params}")
 
+    scored_frames: dict[str, pd.DataFrame] = {}
     results = run_ladder(
         processed,
         train_days=train_days,
@@ -175,6 +177,7 @@ def train(
         holidays=holidays,
         schedule_table=schedule_table,
         tuned_params=tuned_params,
+        scored_out=scored_frames,
     )
     verdict = ladder_verdict(results, baseline_mae=frozen_baseline_mae(cfg.reports_dir))
 
@@ -192,6 +195,15 @@ def train(
     typer.echo(f"best stage: {verdict['best_stage']} mae={verdict['best_mae']}")
     typer.echo(f"gate (MAE <= {TARGET_MAE}): {verdict['gate_met']}")
     typer.echo(f"P10-P90 coverage in 0.75-0.85: {verdict['coverage_in_band']}")
+
+    # design.md makes the error analysis mandatory for every forecast model,
+    # so it runs on the best stage every time rather than on request.
+    analysis_path = write_error_analysis(
+        scored_frames[verdict["best_stage"]],
+        cfg.reports_dir / cfg.forecast_error_analysis_name,
+        holidays=holidays,
+    )
+    typer.echo(f"error analysis -> {analysis_path}")
 
     if freeze:
         meta = forecast_report_meta(

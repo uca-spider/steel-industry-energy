@@ -15,10 +15,13 @@ from steel_energy.evaluation.forecast_report import (
     BASELINE_TO_BEAT,
     LADDER,
     TARGET_MAE,
+    compare_daily_errors,
+    daily_absolute_errors,
     forecast_report_meta,
     ladder_verdict,
     run_ladder,
 )
+from steel_energy.models.schedule import build_schedule_table
 
 START = pd.Timestamp("2018-01-01")  # a Monday
 STAGE_NAMES = [name for name, _ in LADDER]
@@ -66,7 +69,13 @@ def test_run_ladder_scores_every_stage(tmp_path: Path) -> None:
     train_days = pd.DatetimeIndex([START + pd.Timedelta(days=d) for d in range(60)])
     score_days = pd.DatetimeIndex([START + pd.Timedelta(days=d) for d in range(60, 75)])
 
-    results = run_ladder(df, train_days=train_days, score_days=score_days, holidays=set())
+    results = run_ladder(
+        df,
+        train_days=train_days,
+        score_days=score_days,
+        holidays=set(),
+        schedule_table=build_schedule_table(df),
+    )
 
     assert set(results) == set(STAGE_NAMES)
     for name, metrics in results.items():
@@ -134,3 +143,43 @@ def test_meta_carries_the_tuned_params(tmp_path: Path) -> None:
     assert json.loads(meta["tuned_params"]) == {"num_leaves": 63}
     assert meta["split"] == "val"
     assert meta["best_stage"] == "stage1_ridge"
+
+
+def test_the_baseline_is_the_bar_the_first_stage_has_to_clear() -> None:
+    """CLAUDE.md rule 3: a stage that loses to the strongest baseline is dropped.
+
+    Without this the first stage is "kept" unconditionally, and the frozen
+    report says "kept" next to a model that loses to the thing it must beat.
+    """
+    results = _fake_results({"stage1_ridge": 11.451, "stage2_lgbm_l1": 8.994})
+
+    verdict = ladder_verdict(results, baseline_mae=9.698442)
+
+    assert verdict["stage1_ridge"] == "dropped"
+    assert verdict["stage2_lgbm_l1"] == "kept"
+
+
+def test_daily_absolute_errors_are_one_value_per_day() -> None:
+    scored = pd.DataFrame(
+        {
+            "operational_day": [START] * 2 + [START + pd.Timedelta(days=1)] * 2,
+            "y_true": [10.0, 10.0, 10.0, 10.0],
+            "y_pred": [12.0, 14.0, 11.0, 11.0],
+        }
+    )
+
+    errors = daily_absolute_errors(scored)
+
+    assert list(errors) == [3.0, 1.0]
+
+
+def test_significance_marks_an_indistinguishable_improvement() -> None:
+    """A 2% MAE gap on 30 days is not a result. The spec's own test says so."""
+    rng = pd.Series(range(30)).to_numpy() % 7
+    stage = 9.0 + rng
+    baseline = 9.2 + rng
+
+    statistic, p_value = compare_daily_errors(stage, baseline)
+
+    assert statistic < 0.0  # the stage has the smaller loss
+    assert p_value < 0.05  # a consistent 0.2 shift on every day is detectable
