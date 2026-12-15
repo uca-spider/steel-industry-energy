@@ -45,8 +45,17 @@ Temuan dan angka prototipe ada di `docs/prototype_findings.md`.
 
 - Kerjakan **satu milestone per sesi/PR**, urut M0 → M7. Di akhir milestone, tunjukkan bukti gate-nya lolos
   (output perintah, angka), lalu berhenti dan minta persetujuan sebelum lanjut.
-- Commit kecil dengan pesan Conventional Commits (`feat:`, `fix:`, `test:`, `docs:`, `chore:`).
-- Jalankan `make check` (ruff + mypy + pytest) sebelum menyatakan pekerjaan selesai.
+- Commit kecil, pesannya **satu baris saja** dengan prefix Conventional Commits
+  (`feat:`, `fix:`, `test:`, `docs:`, `chore:`). Tanpa body, tanpa baris atribusi.
+- Jalankan `make check` (ruff + ruff format + mypy + pytest offline) sebelum menyatakan pekerjaan selesai.
+  **`make` belum tentu ada di Windows.** Kalau `make` tidak terpasang, jalankan empat perintah ini,
+  dan semuanya harus hijau:
+  ```bash
+  uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run pytest -m "not integration"
+  ```
+- `make check` sengaja **tidak** menjalankan tes bertanda `integration` (yang mengunduh dari UCI), supaya
+  gate tidak bergantung pada jaringan. Tes itu jalan lewat `make test-integration`, dan di CI lewat
+  workflow `Integration` (terjadwal mingguan + manual).
 - Setiap run eksperimen tercatat di MLflow (param, metrik, seed, git commit, hash data). Seed default = 42.
 - Jangan menambah dependensi di luar tech stack di `docs/design.md` tanpa bertanya.
 
@@ -54,7 +63,8 @@ Temuan dan angka prototipe ada di `docs/prototype_findings.md`.
 
 ```bash
 uv sync                       # instal dependensi dari lockfile
-make check                    # lint + type check + tes
+make check                    # lint + format + type check + tes offline
+make test-integration         # tes yang mengunduh dari UCI (butuh jaringan)
 uv run steel ingest           # unduh dari UCI, validasi, tulis parquet
 uv run steel train forecast   # / classify
 uv run steel evaluate         # pada validasi
