@@ -16,6 +16,7 @@ from steel_energy.evaluation.baseline_report import (
     report_meta,
     write_baseline_report,
 )
+from steel_energy.evaluation.charts import write_charts
 from steel_energy.evaluation.error_analysis import write_error_analysis
 from steel_energy.evaluation.forecast_report import (
     TARGET_MAE,
@@ -204,6 +205,10 @@ def train(
         holidays=holidays,
     )
     typer.echo(f"error analysis -> {analysis_path}")
+
+    if freeze:
+        for chart in write_charts(cfg.reports_dir):
+            typer.echo(f"chart -> {chart}")
 
     if freeze:
         meta = forecast_report_meta(
