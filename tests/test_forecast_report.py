@@ -183,3 +183,19 @@ def test_significance_marks_an_indistinguishable_improvement() -> None:
 
     assert statistic < 0.0  # the stage has the smaller loss
     assert p_value < 0.05  # a consistent 0.2 shift on every day is detectable
+
+
+def test_beating_the_baseline_records_whether_it_is_significant() -> None:
+    """A point-MAE win next to p=0.40 is a misleading pair of facts.
+
+    CLAUDE.md rule 7: the report says what the evidence supports, so the
+    significance verdict sits beside the point comparison.
+    """
+    results = _fake_results({"stage1_ridge": 8.8})
+    results["stage1_ridge"]["dm_vs_baseline_p"] = 0.3995
+
+    verdict = ladder_verdict(results, baseline_mae=9.698442)
+
+    assert verdict["beats_baseline"] == "yes"
+    assert verdict["beats_baseline_significant"] == "no"
+    assert verdict["beats_baseline_p"] == "0.399500"

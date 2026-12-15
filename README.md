@@ -55,45 +55,58 @@ All numbers are on the **validation split (September 2018)**. The test period
 
 ### Task A — day-ahead forecast (MAE, kWh per 15-minute interval)
 
-| model | MAE | 95% CI | verdict |
-|---|---|---|---|
-| baseline: yesterday | 12.605 | [9.82, 15.41] | |
-| baseline: last week | 11.692 | [9.30, 14.09] | |
-| **baseline: 4-week average profile** | **9.698** | [7.58, 12.01] | strongest baseline |
-| stage 1 — ridge | 11.451 | [10.15, 12.81] | kept |
-| stage 2 — LightGBM L1 (tuned) | 8.994 | [6.83, 11.19] | kept |
-| **stage 3 — LightGBM quantile (tuned)** | **8.817** | [6.71, 10.94] | kept — best |
-| stage 4 — two-stage production gate | 9.770 | [7.61, 12.05] | **dropped** |
+| model | MAE | 95% CI | vs baseline (DM p) | verdict |
+|---|---|---|---|---|
+| baseline: yesterday | 12.605 | [9.82, 15.41] | | |
+| baseline: last week | 11.692 | [9.30, 14.09] | | |
+| **baseline: 4-week average profile** | **9.698** | [7.58, 12.01] | | strongest baseline |
+| stage 1 — ridge | 11.451 | [10.15, 12.81] | worse, p = 0.053 | **dropped** |
+| stage 2 — LightGBM L1 (tuned) | 8.994 | [6.83, 11.19] | better, p = 0.492 | kept |
+| **stage 3 — LightGBM quantile (tuned)** | **8.817** | [6.71, 10.94] | better, p = 0.399 | kept — best |
+| stage 4 — two-stage production gate | 9.770 | [7.61, 12.05] | worse, p = 0.891 | **dropped** |
 
 **The M3 gate was missed.** The target was MAE ≤ 8.24 (15% below the strongest
-baseline); the best model reached **8.817**, a 9.1% improvement on the baseline
-rather than the required 15%. The target has not been moved. Note that 8.24
-falls inside the best model's 95% confidence interval, so the shortfall is not
-statistically decisive — but the measured number is the one that counts.
+baseline); the best model reached **8.817**, a 9.1% improvement rather than the
+required 15%. The target has not been moved.
 
-**P10–P90 coverage is 0.629**, below the required 0.75–0.85 band: the quantile
-intervals are too narrow and currently understate the uncertainty.
+**The improvement over the baseline is not statistically significant.** design.md
+mandates the Diebold–Mariano test on daily errors, and it gives **p = 0.399** for
+the best stage against the baseline. Stage 3's 2% edge over stage 2 is p = 0.073.
+Only stage 2 beating stage 1 (p = 0.020) and ridge losing to the baseline
+(p = 0.053) are anywhere near conclusive. So the honest summary is: *the learned
+models are probably better than the 4-week average profile, but one month of
+validation cannot prove it.* The gate target of 8.24 also falls inside the best
+model's 95% CI.
+
+**P10–P90 coverage is 0.629**, well below the required 0.75–0.85 band. The
+quantile intervals are too narrow and understate uncertainty. This reproduces on
+synthetic data (0.628), so it is a genuine miscalibration rather than a fluke of
+September; it is pinned by an `xfail(strict=True)` test and is M5 work.
 
 #### Where the error actually is
 
-The mandatory error analysis
-([`evaluation/error_analysis.py`](src/steel_energy/evaluation/error_analysis.py))
-shows the error is concentrated, not diffuse:
+Regenerated on every run by `steel train forecast` into
+[reports/forecast_error_analysis.json](reports/forecast_error_analysis.json):
 
 - The five days of the **Chuseok holiday window (23–27 Sep)** are 16.7% of
-  validation rows but carry **24.7% of all absolute error**. Excluding them, MAE
-  is 8.430.
-- Holidays are **over-predicted** (bias +10.7 kWh/interval): the plant shuts down
-  harder than the model expects.
+  validation rows but carry **24.8% of all absolute error**. Excluding them MAE is
+  **7.958** — *below* the 8.24 gate. The gate was missed on one holiday week.
+- Holidays are **over-predicted** (bias +10.40 kWh/interval, MAE 10.45 against
+  8.57 on other days): the plant shuts down harder than the model expects.
 - The **restart day after a shutdown is badly under-predicted**. On 27 Sep the
-  plant used 2,810 kWh against 330 predicted, because every lag feature came
-  from the idle holiday block.
+  plant used 2,810 kWh against 553 predicted, because every lag feature came from
+  the idle holiday block. 17 Sep is the same failure (3,310 actual, 1,173 predicted).
+- Error peaks in the **afternoon shift**, hours 14–16 (MAE 21.3–21.8, bias −4.7 to
+  −6.2 — consistently under-predicting the peak).
 - The training period (Jan–Aug) contains only one comparable multi-day shutdown
-  (Seollal, 15–17 Feb), so there is very little for the model to learn this
-  pattern from.
+  (Seollal, 15–17 Feb), so there is very little for the model to learn this from.
 
-Stage 4 was dropped under the always-have-a-baseline rule. Beyond the measured
-number there is a structural reason: under MAE the optimal point forecast is the
+Ridge and stage 4 were dropped under CLAUDE.md rule 3. Note that ridge has the
+best RMSE (16.81) and by far the best daily-total MAE (516.7 against 653.5): it
+hedges toward the mean, which MAE punishes and daily-total accuracy rewards. If
+the downstream use were day-ahead energy purchasing rather than interval-level
+forecasting, the ranking would invert. For stage 4 there is also a structural
+reason beyond the measured number: under MAE the optimal point forecast is the
 conditional *median*, while `P(production) × profile` is a conditional *mean*.
 
 ### Task B — `Load_Type` classification (macro-F1)

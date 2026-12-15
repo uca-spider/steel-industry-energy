@@ -1,0 +1,308 @@
+{
+  "by_day_class": [
+    {
+      "bias": 10.397195463945245,
+      "day_class": "holiday",
+      "mae": 10.45153080244999,
+      "n": 384
+    },
+    {
+      "bias": -3.0217849506074788,
+      "day_class": "working_day",
+      "mae": 8.565661285263314,
+      "n": 2496
+    }
+  ],
+  "by_hour": [
+    {
+      "bias": 0.04258370733001384,
+      "hour": 0,
+      "mae": 0.271853849149287,
+      "n": 120
+    },
+    {
+      "bias": 0.03162480025205862,
+      "hour": 1,
+      "mae": 0.20921700140663563,
+      "n": 120
+    },
+    {
+      "bias": 0.008553700723171308,
+      "hour": 2,
+      "mae": 0.22663924270504,
+      "n": 120
+    },
+    {
+      "bias": -0.0060119825616494465,
+      "hour": 3,
+      "mae": 0.2701097938811919,
+      "n": 120
+    },
+    {
+      "bias": 0.0081968082431453,
+      "hour": 4,
+      "mae": 0.273150210122261,
+      "n": 120
+    },
+    {
+      "bias": 0.050831070500249965,
+      "hour": 5,
+      "mae": 0.24177513373438433,
+      "n": 120
+    },
+    {
+      "bias": 0.036054486197661335,
+      "hour": 6,
+      "mae": 0.24039513671282334,
+      "n": 120
+    },
+    {
+      "bias": -0.00538210137784039,
+      "hour": 7,
+      "mae": 0.7089377492478015,
+      "n": 120
+    },
+    {
+      "bias": -1.6476822590794862,
+      "hour": 8,
+      "mae": 16.789206743659182,
+      "n": 120
+    },
+    {
+      "bias": -1.6679747054969323,
+      "hour": 9,
+      "mae": 18.3810579602993,
+      "n": 120
+    },
+    {
+      "bias": -1.0210232042559906,
+      "hour": 10,
+      "mae": 18.856782560582147,
+      "n": 120
+    },
+    {
+      "bias": -1.2672609335603129,
+      "hour": 11,
+      "mae": 18.140842154086993,
+      "n": 120
+    },
+    {
+      "bias": 0.36030061949561776,
+      "hour": 12,
+      "mae": 3.1301653356047803,
+      "n": 120
+    },
+    {
+      "bias": -4.059519748084014,
+      "hour": 13,
+      "mae": 18.797016963281866,
+      "n": 120
+    },
+    {
+      "bias": -5.763316064020905,
+      "hour": 14,
+      "mae": 21.774482022532997,
+      "n": 120
+    },
+    {
+      "bias": -4.737196535405252,
+      "hour": 15,
+      "mae": 21.585820809435265,
+      "n": 120
+    },
+    {
+      "bias": -6.168809586693387,
+      "hour": 16,
+      "mae": 21.31423106453149,
+      "n": 120
+    },
+    {
+      "bias": -1.4546968408423413,
+      "hour": 17,
+      "mae": 12.004729339188463,
+      "n": 120
+    },
+    {
+      "bias": 0.09919854456987628,
+      "hour": 18,
+      "mae": 11.957448269406088,
+      "n": 120
+    },
+    {
+      "bias": -1.0322161781686365,
+      "hour": 19,
+      "mae": 12.784159680190168,
+      "n": 120
+    },
+    {
+      "bias": -1.4600412050278122,
+      "hour": 20,
+      "mae": 11.884687455622323,
+      "n": 120
+    },
+    {
+      "bias": -0.06976352731044237,
+      "hour": 21,
+      "mae": 0.8440523886933965,
+      "n": 120
+    },
+    {
+      "bias": 0.10929113606416564,
+      "hour": 22,
+      "mae": 0.4249447184874196,
+      "n": 120
+    },
+    {
+      "bias": 0.0321585104982667,
+      "hour": 23,
+      "mae": 0.49894771875560706,
+      "n": 120
+    }
+  ],
+  "by_weekday": [
+    {
+      "bias": -1.7549491327626112,
+      "day_of_week": "Monday",
+      "mae": 15.145075942408974,
+      "n": 384
+    },
+    {
+      "bias": 1.43051331691961,
+      "day_of_week": "Friday",
+      "mae": 11.44235516226423,
+      "n": 384
+    },
+    {
+      "bias": -3.225454342736768,
+      "day_of_week": "Tuesday",
+      "mae": 11.312867736486496,
+      "n": 384
+    },
+    {
+      "bias": -6.680491968820365,
+      "day_of_week": "Thursday",
+      "mae": 9.740004371933862,
+      "n": 384
+    },
+    {
+      "bias": 3.7388250927988653,
+      "day_of_week": "Wednesday",
+      "mae": 8.649722334253303,
+      "n": 384
+    },
+    {
+      "bias": -1.8432676948517537,
+      "day_of_week": "Saturday",
+      "mae": 4.158338483308307,
+      "n": 480
+    },
+    {
+      "bias": -0.3590120494699256,
+      "day_of_week": "Sunday",
+      "mae": 3.7123044041434303,
+      "n": 480
+    }
+  ],
+  "worst_days": [
+    {
+      "actual_total": 2810.24,
+      "daily_total_error": 2256.963475739661,
+      "day_type": "Weekday",
+      "is_holiday": false,
+      "mae": 23.768289043938015,
+      "operational_day": "2018-09-27",
+      "predicted_total": 553.2765242603393,
+      "was_production_day": true
+    },
+    {
+      "actual_total": 3310.0299999999997,
+      "daily_total_error": 2137.0688024013843,
+      "day_type": "Weekday",
+      "is_holiday": false,
+      "mae": 22.391883176457622,
+      "operational_day": "2018-09-17",
+      "predicted_total": 1172.9611975986156,
+      "was_production_day": true
+    },
+    {
+      "actual_total": 272.0899999999999,
+      "daily_total_error": 1651.9799707592376,
+      "day_type": "Sunday",
+      "is_holiday": true,
+      "mae": 17.242089981330288,
+      "operational_day": "2018-09-24",
+      "predicted_total": 1924.0699707592382,
+      "was_production_day": false
+    },
+    {
+      "actual_total": 4184.710000000001,
+      "daily_total_error": 1578.2375740077312,
+      "day_type": "Weekday",
+      "is_holiday": false,
+      "mae": 17.247445402515552,
+      "operational_day": "2018-09-07",
+      "predicted_total": 2606.4724259922687,
+      "was_production_day": true
+    },
+    {
+      "actual_total": 4120.700000000002,
+      "daily_total_error": 1489.6024370739067,
+      "day_type": "Weekday",
+      "is_holiday": false,
+      "mae": 16.274265755558993,
+      "operational_day": "2018-09-04",
+      "predicted_total": 2631.0975629260934,
+      "was_production_day": true
+    },
+    {
+      "actual_total": 1088.1100000000001,
+      "daily_total_error": 1393.8648357743216,
+      "day_type": "Weekday",
+      "is_holiday": false,
+      "mae": 15.016347198133273,
+      "operational_day": "2018-09-21",
+      "predicted_total": 2481.9748357743215,
+      "was_production_day": true
+    },
+    {
+      "actual_total": 259.4599999999999,
+      "daily_total_error": 1179.300942849107,
+      "day_type": "Sunday",
+      "is_holiday": true,
+      "mae": 12.301959160198363,
+      "operational_day": "2018-09-26",
+      "predicted_total": 1438.760942849107,
+      "was_production_day": false
+    },
+    {
+      "actual_total": 264.53000000000003,
+      "daily_total_error": 1130.735560638084,
+      "day_type": "Sunday",
+      "is_holiday": true,
+      "mae": 11.834023361975282,
+      "operational_day": "2018-09-25",
+      "predicted_total": 1395.265560638085,
+      "was_production_day": false
+    },
+    {
+      "actual_total": 3782.9399999999996,
+      "daily_total_error": 1034.5517496025159,
+      "day_type": "Weekday",
+      "is_holiday": false,
+      "mae": 12.31273248270607,
+      "operational_day": "2018-09-11",
+      "predicted_total": 2748.3882503974846,
+      "was_production_day": true
+    },
+    {
+      "actual_total": 1284.3,
+      "daily_total_error": 819.1586012367283,
+      "day_type": "Sunday",
+      "is_holiday": false,
+      "mae": 9.335364614040754,
+      "operational_day": "2018-09-02",
+      "predicted_total": 465.14139876327175,
+      "was_production_day": true
+    }
+  ]
+}

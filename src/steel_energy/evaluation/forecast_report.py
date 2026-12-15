@@ -42,6 +42,9 @@ COVERAGE_BAND = (0.75, 0.85)
 
 QUANTILE_STAGE = "stage3_lgbm_quantile"
 
+#: Two-sided level for the Diebold-Mariano verdict.
+SIGNIFICANCE_ALPHA = 0.05
+
 Fitter = Callable[[pd.DataFrame, pd.Series, dict[str, Any] | None, int], Forecaster]
 
 
@@ -200,6 +203,13 @@ def ladder_verdict(
     if baseline_mae is not None:
         verdict["baseline_mae"] = f"{baseline_mae:.6f}"
         verdict["beats_baseline"] = "yes" if best_mae < baseline_mae else "no"
+        # A lower point MAE beside a p-value of 0.40 is two facts that argue
+        # against each other. design.md mandates the Diebold-Mariano test, so
+        # its answer is recorded next to the point comparison, not under it.
+        p_value = results[best_stage].get("dm_vs_baseline_p")
+        if p_value is not None and not pd.isna(p_value):
+            verdict["beats_baseline_p"] = f"{p_value:.6f}"
+            verdict["beats_baseline_significant"] = "yes" if p_value < SIGNIFICANCE_ALPHA else "no"
 
     coverage = results.get(QUANTILE_STAGE, {}).get("coverage_p10_p90")
     if coverage is None or pd.isna(coverage):
