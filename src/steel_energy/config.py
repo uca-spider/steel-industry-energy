@@ -28,6 +28,8 @@ class DataConfig(BaseModel):
     mlflow_db_path: Path = Path("mlruns.db")
     mlflow_experiment: str = "steel-energy"
     reports_dir: Path = Path("reports")
+    forecast_report_name: str = "forecast_validation.json"
+    forecast_error_analysis_name: str = "forecast_error_analysis.json"
 
 
 def load_data_config(path: Path = Path("configs/data.yaml")) -> DataConfig:

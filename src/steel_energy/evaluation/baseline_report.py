@@ -70,7 +70,7 @@ PRIMARY_METRIC: dict[str, str] = {
 }
 
 
-def _forecast_metrics(scored: pd.DataFrame) -> dict[str, float]:
+def forecast_metrics(scored: pd.DataFrame) -> dict[str, float]:
     y_true = scored["y_true"].to_numpy(dtype=float)
     y_pred = scored["y_pred"].to_numpy(dtype=float)
     low, high = block_bootstrap_ci_rows(
@@ -166,7 +166,7 @@ def evaluate_baselines(
     days = operational_days(target)
 
     results: dict[str, dict[str, float]] = {
-        name: _forecast_metrics(rolling_origin_forecast(usable, days, predict_fn))
+        name: forecast_metrics(rolling_origin_forecast(usable, days, predict_fn))
         for name, predict_fn in FORECAST_BASELINES.items()
     }
 

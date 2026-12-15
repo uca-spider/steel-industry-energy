@@ -13,6 +13,7 @@ Later milestones extend this file as the feature builder grows; for now it
 pins what the M2 harness and baselines guarantee.
 """
 
+from collections.abc import Callable
 from itertools import pairwise
 from pathlib import Path
 
@@ -21,6 +22,7 @@ import pandas as pd
 import pytest
 
 from steel_energy.config import load_data_config
+from steel_energy.data.holidays_kr import load_holidays
 from steel_energy.evaluation.backtest import (
     SLOTS_PER_DAY,
     forecast_time,
@@ -32,7 +34,9 @@ from steel_energy.evaluation.splits import (
     operational_days,
     select_split,
 )
+from steel_energy.features.build import FEATURE_COLUMNS, build_day_features
 from steel_energy.models.baselines_forecast import average_profile, last_week, yesterday
+from steel_energy.models.schedule import load_schedule_table
 
 BANNED_FOR_FORECAST = (
     "CO2(tCO2)",
@@ -145,3 +149,68 @@ def test_the_locked_test_period_cannot_be_read_by_accident() -> None:
 
     unlocked = select_split(df, Split.TEST, unlock_test=True)
     assert unlocked["operational_day"].min() == pd.Timestamp("2018-10-01")
+
+
+# --- M3: the feature builder -------------------------------------------------
+
+
+def _calendars() -> dict[str, object]:
+    cfg = load_data_config()
+    return {
+        "holidays": set(load_holidays(cfg.holidays_path)["date"]),
+        "schedule_table": load_schedule_table(cfg.schedule_path),
+    }
+
+
+#: Both frames, so the repo's most important test runs in CI too. `data/processed`
+#: is git-ignored and CI never ingests, so a real-parquet-only test silently
+#: skips there -- which is how this guarantee would quietly stop being checked.
+FRAME_SOURCES = pytest.mark.parametrize(
+    "frame_factory", [_synthetic, _processed], ids=["synthetic", "real"]
+)
+
+
+@FRAME_SOURCES
+def test_features_ignore_everything_after_the_forecast_time(
+    frame_factory: Callable[[], pd.DataFrame],
+) -> None:
+    """Multiply every post-cutoff row by 1000; not one feature may move."""
+    df = frame_factory()
+    calendars = _calendars()
+    target = pd.Timestamp("2018-09-20")
+
+    clean = build_day_features(df, target, **calendars)  # type: ignore[arg-type]
+
+    poisoned = df.copy()
+    future = poisoned["timestamp"] > forecast_time(target)
+    assert future.any(), "the fixture must contain rows after the cutoff"
+    for column in ("Usage_kWh", *BANNED_FOR_FORECAST[:-1]):
+        poisoned.loc[future, column] = poisoned.loc[future, column] * 1000
+    after = build_day_features(poisoned, target, **calendars)  # type: ignore[arg-type]
+
+    pd.testing.assert_frame_equal(clean, after)
+
+
+@FRAME_SOURCES
+def test_features_never_read_banned_columns(
+    frame_factory: Callable[[], pd.DataFrame],
+) -> None:
+    df = frame_factory()
+    calendars = _calendars()
+    target = pd.Timestamp("2018-09-20")
+
+    clean = build_day_features(df, target, **calendars)  # type: ignore[arg-type]
+
+    poisoned = df.copy()
+    poisoned["CO2(tCO2)"] = 1e9
+    poisoned["Load_Type"] = "Maximum_Load"
+    after = build_day_features(poisoned, target, **calendars)  # type: ignore[arg-type]
+
+    pd.testing.assert_frame_equal(clean, after)
+
+
+def test_no_feature_is_a_raw_same_interval_measurement() -> None:
+    """No feature name is a raw column, so no day-D measurement can slip in."""
+    raw_measurements = {"Usage_kWh", *BANNED_FOR_FORECAST}
+
+    assert set(FEATURE_COLUMNS).isdisjoint(raw_measurements)

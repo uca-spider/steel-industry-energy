@@ -1,0 +1,71 @@
+{
+  "_meta": {
+    "baseline_mae": "9.698442",
+    "baseline_to_beat": "forecast_average_profile_4w",
+    "beats_baseline": "yes",
+    "beats_baseline_p": "0.399487",
+    "beats_baseline_significant": "no",
+    "best_mae": "8.817111",
+    "best_stage": "stage3_lgbm_quantile",
+    "coverage_in_band": "no",
+    "coverage_p10_p90": "0.629167",
+    "data_sha256": "9b1cee6f9cb9cd9df2b95814ca90a9a2ff15b7f5f1fba0fae3c643e82072eacc",
+    "gate_met": "no",
+    "git_commit": "3ecdffc",
+    "schedule_sha256": "1644e636428d4fac3191ab3d553400d018035d87a017f8f56f19b1d879ac7231",
+    "split": "val",
+    "stage1_ridge": "dropped",
+    "stage2_lgbm_l1": "kept",
+    "stage3_lgbm_quantile": "kept",
+    "stage4_two_stage": "dropped",
+    "target_mae": "8.240000",
+    "tuned_params": "{\"feature_fraction\": 0.7637041308507088, \"lambda_l2\": 0.048561584658770175, \"learning_rate\": 0.011975977087010314, \"min_child_samples\": 68, \"num_leaves\": 41}"
+  },
+  "stage1_ridge": {
+    "daily_total_mae": 516.7352938938424,
+    "dm_vs_baseline_p": 0.05290469626911656,
+    "dm_vs_baseline_stat": 1.935698026895274,
+    "mae": 11.451435140415445,
+    "mae_ci_high": 12.8121795683277,
+    "mae_ci_low": 10.151166785321545,
+    "rmse": 16.811217365570165,
+    "wape": 0.5697716656078622
+  },
+  "stage2_lgbm_l1": {
+    "daily_total_mae": 674.0369634399199,
+    "dm_vs_baseline_p": 0.49182638109982424,
+    "dm_vs_baseline_stat": -0.6874068517607368,
+    "dm_vs_previous_p": 0.02023377991442209,
+    "dm_vs_previous_stat": -2.3219843205704698,
+    "mae": 8.993629127374025,
+    "mae_ci_high": 11.18737978982577,
+    "mae_ci_low": 6.832889066925101,
+    "rmse": 17.954733272922354,
+    "wape": 0.447482344782977
+  },
+  "stage3_lgbm_quantile": {
+    "coverage_p10_p90": 0.6291666666666667,
+    "daily_total_mae": 653.4950294795011,
+    "dm_vs_baseline_p": 0.39948669637699186,
+    "dm_vs_baseline_stat": -0.8425383258241586,
+    "dm_vs_previous_p": 0.0733262870793707,
+    "dm_vs_previous_stat": -1.7907944446641018,
+    "mae": 8.817110554221538,
+    "mae_ci_high": 10.94209746146117,
+    "mae_ci_low": 6.712386952433429,
+    "rmse": 17.596855503577174,
+    "wape": 0.4386995782386461
+  },
+  "stage4_two_stage": {
+    "daily_total_mae": 693.8291050280201,
+    "dm_vs_baseline_p": 0.8908347340397379,
+    "dm_vs_baseline_stat": 0.13724804720118453,
+    "dm_vs_previous_p": 0.31036081039539654,
+    "dm_vs_previous_stat": 1.0144652341747822,
+    "mae": 9.76996151631806,
+    "mae_ci_high": 12.047151049156136,
+    "mae_ci_low": 7.614876648830738,
+    "rmse": 18.284174483006794,
+    "wape": 0.4861091363501628
+  }
+}
