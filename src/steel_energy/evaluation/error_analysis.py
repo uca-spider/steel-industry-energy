@@ -1,0 +1,85 @@
+"""Slices of forecast error, so a headline MAE can be explained.
+
+design.md requires this analysis for every forecast model: where the error sits
+matters more than its average. A model that is excellent on working days and
+hopeless on shutdowns needs a different fix from one that is uniformly vague.
+
+Every function takes the scored frame produced by
+:func:`steel_energy.evaluation.backtest.rolling_origin_forecast`:
+``operational_day``, ``slot``, ``y_true``, ``y_pred``.
+"""
+
+import pandas as pd
+
+from steel_energy.features.aggregates import PRODUCTION_DAY_KWH
+from steel_energy.models.schedule import day_type
+
+SLOTS_PER_HOUR = 4
+
+
+def _with_error(scored: pd.DataFrame) -> pd.DataFrame:
+    frame = scored.copy()
+    frame["error"] = frame["y_pred"] - frame["y_true"]
+    frame["absolute_error"] = frame["error"].abs()
+    return frame
+
+
+def _aggregate(frame: pd.DataFrame, key: str) -> pd.DataFrame:
+    grouped = frame.groupby(key, observed=True).agg(
+        mae=("absolute_error", "mean"),
+        bias=("error", "mean"),
+        n=("absolute_error", "size"),
+    )
+    return grouped.reset_index()
+
+
+def error_by_hour(scored: pd.DataFrame) -> pd.DataFrame:
+    """MAE and bias per hour of the day, averaged over the hour's four slots."""
+    frame = _with_error(scored)
+    frame["hour"] = frame["slot"] // SLOTS_PER_HOUR
+    return _aggregate(frame, "hour").sort_values("hour", ignore_index=True)
+
+
+def error_by_weekday(scored: pd.DataFrame) -> pd.DataFrame:
+    """MAE and bias per day name."""
+    frame = _with_error(scored)
+    frame["day_of_week"] = frame["operational_day"].dt.day_name()
+    return _aggregate(frame, "day_of_week").sort_values("mae", ascending=False, ignore_index=True)
+
+
+def error_by_day_class(scored: pd.DataFrame, *, holidays: set[pd.Timestamp]) -> pd.DataFrame:
+    """MAE and bias for holidays against ordinary working days."""
+    frame = _with_error(scored)
+    is_holiday = frame["operational_day"].dt.normalize().isin(holidays)
+    frame["day_class"] = is_holiday.map({True: "holiday", False: "working_day"})
+    return _aggregate(frame, "day_class").sort_values("day_class", ignore_index=True)
+
+
+def worst_days(
+    scored: pd.DataFrame,
+    n: int = 10,
+    *,
+    holidays: set[pd.Timestamp],
+) -> pd.DataFrame:
+    """The ``n`` days with the largest absolute error on the daily total.
+
+    Each row carries enough context to explain the miss rather than merely
+    report it: whether the day was a holiday, its schedule class, and whether
+    the plant was actually producing.
+    """
+    frame = _with_error(scored)
+    per_day = frame.groupby("operational_day", observed=True).agg(
+        daily_total_error=("error", "sum"),
+        mae=("absolute_error", "mean"),
+        actual_total=("y_true", "sum"),
+        predicted_total=("y_pred", "sum"),
+    )
+    per_day["daily_total_error"] = per_day["daily_total_error"].abs()
+    per_day = per_day.reset_index()
+
+    per_day["is_holiday"] = per_day["operational_day"].dt.normalize().isin(holidays)
+    per_day["day_type"] = day_type(per_day["operational_day"], holidays=holidays)
+    per_day["was_production_day"] = per_day["actual_total"] > PRODUCTION_DAY_KWH
+
+    ordered = per_day.sort_values("daily_total_error", ascending=False, ignore_index=True)
+    return ordered.head(n)

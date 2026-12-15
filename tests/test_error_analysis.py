@@ -1,0 +1,93 @@
+"""Error analysis slices the scored frame so each miss can be explained.
+
+design.md makes this mandatory: a headline MAE hides whether the model fails on
+a few shutdown days or steadily across every shift.
+"""
+
+import pandas as pd
+import pytest
+
+from steel_energy.evaluation.backtest import SLOTS_PER_DAY
+from steel_energy.evaluation.error_analysis import (
+    error_by_day_class,
+    error_by_hour,
+    error_by_weekday,
+    worst_days,
+)
+
+START = pd.Timestamp("2018-01-01")  # a Monday
+
+
+def _scored(day_errors: dict[int, float], *, n_days: int = 15) -> pd.DataFrame:
+    """One row per (day, slot); day ``i`` is wrong by ``day_errors[i]`` per slot."""
+    rows = []
+    for offset in range(n_days):
+        error = day_errors.get(offset, 0.0)
+        for slot in range(SLOTS_PER_DAY):
+            rows.append(
+                {
+                    "operational_day": START + pd.Timedelta(days=offset),
+                    "slot": slot,
+                    "y_true": 50.0,
+                    "y_pred": 50.0 + error,
+                }
+            )
+    return pd.DataFrame(rows)
+
+
+def test_error_by_hour_has_24_rows_and_averages_four_slots() -> None:
+    scored = _scored({}, n_days=1)
+    # Slots 0-3 are hour 0: errors 1, 2, 3, 4 -> MAE 2.5.
+    for slot, error in enumerate([1.0, 2.0, 3.0, 4.0]):
+        scored.loc[scored["slot"] == slot, "y_pred"] = 50.0 + error
+
+    result = error_by_hour(scored)
+
+    assert len(result) == 24
+    assert list(result["hour"]) == list(range(24))
+    assert result.set_index("hour").loc[0, "mae"] == pytest.approx(2.5)
+    assert result.set_index("hour").loc[0, "n"] == 4
+
+
+def test_error_by_weekday_names_every_day_present() -> None:
+    result = error_by_weekday(_scored({0: 10.0}))
+
+    by_weekday = result.set_index("day_of_week")["mae"]
+    assert (by_weekday.loc[["Monday"]] > 0.0).all()
+    assert set(result["day_of_week"]) <= {
+        "Monday",
+        "Tuesday",
+        "Wednesday",
+        "Thursday",
+        "Friday",
+        "Saturday",
+        "Sunday",
+    }
+
+
+def test_error_by_day_class_separates_holidays_from_working_days() -> None:
+    holiday = START + pd.Timedelta(days=2)
+    scored = _scored({2: 8.0})
+
+    result = error_by_day_class(scored, holidays={holiday})
+
+    by_class = result.set_index("day_class")
+    assert by_class.loc["holiday", "mae"] == pytest.approx(8.0)
+    assert by_class.loc["working_day", "mae"] == pytest.approx(0.0)
+
+
+def test_worst_days_are_ordered_and_limited() -> None:
+    day_errors = {offset: float(offset + 1) for offset in range(15)}
+
+    result = worst_days(_scored(day_errors), n=10, holidays=set())
+
+    assert len(result) == 10
+    assert result.iloc[0]["operational_day"] == START + pd.Timedelta(days=14)
+    assert list(result["daily_total_error"]) == sorted(result["daily_total_error"], reverse=True)
+
+
+def test_worst_days_explain_each_day() -> None:
+    result = worst_days(_scored(dict.fromkeys(range(15), 1.0)), n=10, holidays=set())
+
+    for column in ("is_holiday", "day_type", "was_production_day", "mae"):
+        assert result[column].notna().all(), column
