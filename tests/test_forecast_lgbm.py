@@ -4,9 +4,14 @@ import numpy as np
 import pandas as pd
 
 from steel_energy.evaluation.backtest import SLOTS_PER_DAY
-from steel_energy.evaluation.metrics import mae
+from steel_energy.evaluation.metrics import interval_coverage, mae
 from steel_energy.features.build import build_training_matrix
-from steel_energy.models.forecast_lgbm import DEFAULT_LGBM_PARAMS, fit_lgbm
+from steel_energy.models.forecast_lgbm import (
+    DEFAULT_LGBM_PARAMS,
+    QUANTILES,
+    fit_lgbm,
+    fit_quantile_lgbm,
+)
 from steel_energy.models.schedule import build_schedule_table
 
 START = pd.Timestamp("2018-03-01")
@@ -82,3 +87,46 @@ def test_seed_makes_fitting_reproducible() -> None:
 
 def test_default_params_use_l1_loss() -> None:
     assert DEFAULT_LGBM_PARAMS["objective"] == "regression_l1"
+
+
+# --- stage 3: quantiles ------------------------------------------------------
+
+
+def test_quantiles_never_cross() -> None:
+    df = _processed(noise_scale=6.0)
+    X_train, y_train = _matrix(df, 20, 60)
+    X_val, _ = _matrix(df, 60, 70)
+
+    model = fit_quantile_lgbm(X_train, y_train)
+    bands = model.predict_quantiles(X_val)
+
+    assert (bands["p10"] <= bands["p50"]).all()
+    assert (bands["p50"] <= bands["p90"]).all()
+
+
+def test_coverage_is_near_the_nominal_80_percent() -> None:
+    df = _processed(noise_scale=6.0)
+    X_train, y_train = _matrix(df, 20, 60)
+    X_val, y_val = _matrix(df, 60, 70)
+
+    model = fit_quantile_lgbm(X_train, y_train)
+    bands = model.predict_quantiles(X_val)
+
+    coverage = interval_coverage(y_val, bands["p10"], bands["p90"])
+    assert 0.60 <= coverage <= 0.95
+
+
+def test_predict_returns_the_median() -> None:
+    df = _processed(noise_scale=6.0)
+    X_train, y_train = _matrix(df, 20, 60)
+    X_val, _ = _matrix(df, 60, 65)
+
+    model = fit_quantile_lgbm(X_train, y_train)
+
+    np.testing.assert_array_equal(
+        model.predict(X_val), model.predict_quantiles(X_val)["p50"].to_numpy()
+    )
+
+
+def test_quantiles_are_the_design_levels() -> None:
+    assert QUANTILES == (0.1, 0.5, 0.9)
