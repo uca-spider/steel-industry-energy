@@ -7,16 +7,23 @@ untuk data DAEWOO Steel 2018 (UCI id 851, DOI 10.24432/C52G8C).
 antara permintaan dan dokumen desain, tanyakan ke user, jangan memutuskan diam-diam.
 Temuan dan angka prototipe ada di `docs/prototype_findings.md`.
 
-## Status saat serah terima
+## Status
 
-- Desain disetujui sebagai draf. Belum ada kode produksi.
+*Terakhir diperbarui: 15 Des 2026, setelah M2 di-merge (PR #2, `f4de2b4`).*
+
+- **Selesai dan ada di `main`:** M0 (kerangka repo), M1 (data layer), M2 (evaluation harness).
+- **Milestone berikutnya: M3** — pembangun fitur + model pertama. Rencana M0–M2 ada di `docs/plan_m0.md`,
+  `docs/plan_m1.md`, `docs/plan_m2.md`; rencana M3 belum ditulis.
 - `notebooks/00_prototype.ipynb` hanya **referensi eksplorasi**. Jangan menyalin logikanya ke `src/` begitu saja:
   konfigurasi forecast-nya dipilih langsung dari data uji.
-- Milestone berikutnya: **M0 (kerangka repo)**. Rencana detail ada di `docs/plan_m0.md`.
-- 4 pertanyaan terbuka pra-M0 sudah dijawab (29 Nov 2026) dan tercatat di tabel keputusan `docs/design.md`:
-  horizon = day-ahead per 15 menit; demo = Docker lokal + hosting gratis; bahasa = Inggris; deep learning = dicoret.
-- **Fase perencanaan masih berjalan. Jangan menulis kode atau file konfigurasi** sampai user secara eksplisit
-  bilang "mulai M0". Sampai saat itu, hanya dokumen di `docs/` dan `CLAUDE.md` yang boleh diubah.
+- **Baseline validasi sudah dibekukan** di `reports/baselines_validation.json`, dijaga
+  `tests/test_frozen_baselines.py`. Terkuat: forecast `average_profile_4w` MAE 9,698;
+  klasifikasi `schedule_holidays` macro-F1 0,938. Baseline terkuat per task dicatat di blok `_meta`.
+- **Gate M3 = MAE ≤ 8,24** (15% di bawah 9,698). Ini lebih berat dari dugaan awal desain, yang mengira
+  seasonal naive adalah yang terkuat — lihat "Koreksi pasca-M2" di `docs/design.md`.
+- Keputusan pra-M0 (29 Nov 2026) tercatat di tabel keputusan `docs/design.md`: horizon = day-ahead per
+  15 menit; demo = Docker lokal + hosting gratis; bahasa = Inggris; deep learning = dicoret.
+- Satu milestone per sesi/PR. **Jangan mulai M3 sebelum user bilang mulai.**
 
 ## Aturan yang tidak boleh dilanggar
 
