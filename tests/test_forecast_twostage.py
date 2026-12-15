@@ -10,7 +10,7 @@ import numpy as np
 import pandas as pd
 
 from steel_energy.evaluation.backtest import SLOTS_PER_DAY
-from steel_energy.features.build import build_training_matrix
+from steel_energy.features.build import build_day_features, build_training_matrix
 from steel_energy.models.forecast_lgbm import _as_model_frame
 from steel_energy.models.forecast_twostage import fit_two_stage
 from steel_energy.models.schedule import build_schedule_table
@@ -115,3 +115,25 @@ def test_predictions_are_never_negative() -> None:
     predictions = fit_two_stage(X_train, y_train).predict(X_val)
 
     assert (np.asarray(predictions) >= 0).all()
+
+
+def test_a_single_day_frame_without_a_day_level_is_one_decision() -> None:
+    """At serving time `build_day_features` returns one day with a plain index.
+
+    The gate has to recognise that frame as a single day rather than look for a
+    MultiIndex level that is not there.
+    """
+    df = _processed()
+    X_train, y_train = _matrix(df, 21, 70)
+    model = fit_two_stage(X_train, y_train)
+
+    sunday = START + pd.Timedelta(days=76)  # offset 76 from a Monday is a Sunday
+    assert sunday.day_name() == "Sunday"
+    day_features = build_day_features(
+        df, sunday, holidays=set(), schedule_table=build_schedule_table(df)
+    )
+
+    probability = model.predict_production_probability(day_features)
+
+    assert len(probability) == SLOTS_PER_DAY
+    assert len(set(probability.round(12))) == 1

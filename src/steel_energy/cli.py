@@ -7,6 +7,7 @@ import pandas as pd
 import typer
 
 from steel_energy.config import load_data_config
+from steel_energy.data.holidays_kr import load_holidays
 from steel_energy.data.ingest import download_raw
 from steel_energy.data.load import build_processed, read_raw_csv, write_processed_parquet
 from steel_energy.evaluation.baseline_report import (
@@ -15,9 +16,21 @@ from steel_energy.evaluation.baseline_report import (
     report_meta,
     write_baseline_report,
 )
-from steel_energy.evaluation.splits import Split, select_split
+from steel_energy.evaluation.forecast_report import (
+    TARGET_MAE,
+    forecast_report_meta,
+    frozen_baseline_mae,
+    ladder_verdict,
+    run_ladder,
+)
+from steel_energy.evaluation.splits import Split, operational_days, select_split
 from steel_energy.evaluation.tracking import log_run, sqlite_uri
-from steel_energy.models.schedule import build_schedule_table, write_schedule_table
+from steel_energy.models.schedule import (
+    build_schedule_table,
+    load_schedule_table,
+    write_schedule_table,
+)
+from steel_energy.models.tuning import tune_lgbm
 
 BASELINE_REPORT_NAME = "baselines_validation.json"
 
@@ -107,3 +120,86 @@ def evaluate(
     if freeze:
         path = write_baseline_report(results, cfg.reports_dir / BASELINE_REPORT_NAME, meta=meta)
         typer.echo(f"froze {len(results)} baselines -> {path}")
+
+
+@app.command()
+def train(
+    task: str = typer.Argument("forecast", help="only `forecast` exists; classify is M4"),
+    config: Path = Path("configs/data.yaml"),
+    tune: bool = False,
+    freeze: bool = False,
+) -> None:
+    """Fit the forecast ladder on train, score it on validation, report the gate."""
+    if task != "forecast":
+        raise typer.BadParameter(f"unknown task {task!r}; supported: forecast")
+
+    cfg = load_data_config(config)
+    processed_path = cfg.processed_dir / "steel.parquet"
+    if not processed_path.is_file():
+        raise typer.BadParameter(f"{processed_path} is absent; run `steel ingest` first")
+
+    processed = pd.read_parquet(processed_path)
+    holidays = set(load_holidays(cfg.holidays_path)["date"])
+    schedule_table = load_schedule_table(cfg.schedule_path)
+
+    train_days = operational_days(select_split(processed, Split.TRAIN))
+    score_days = operational_days(select_split(processed, Split.VAL))
+    tracking_uri = sqlite_uri(cfg.mlflow_db_path)
+
+    tuned_params: dict[str, object] | None = None
+    if tune:
+
+        def _log_trial(number: int, params: dict[str, object], score: float) -> None:
+            log_run(
+                cfg.mlflow_experiment,
+                f"tune_trial_{number:03d}",
+                params={**params, "split": "cv_on_train"},
+                metrics={"cv_mae": score},
+                tracking_uri=tracking_uri,
+                manifest_path=cfg.manifest_path,
+            )
+
+        tuned_params, cv_mae = tune_lgbm(
+            processed,
+            train_days,
+            holidays=holidays,
+            schedule_table=schedule_table,
+            on_trial=_log_trial,
+        )
+        typer.echo(f"tuned on train CV: mae={cv_mae:.6f} params={tuned_params}")
+
+    results = run_ladder(
+        processed,
+        train_days=train_days,
+        score_days=score_days,
+        holidays=holidays,
+        schedule_table=schedule_table,
+        tuned_params=tuned_params,
+    )
+    verdict = ladder_verdict(results, baseline_mae=frozen_baseline_mae(cfg.reports_dir))
+
+    for name, metrics in results.items():
+        log_run(
+            cfg.mlflow_experiment,
+            name,
+            params={"stage": name, "split": Split.VAL.value, "tuned": str(tune)},
+            metrics={k: v for k, v in metrics.items() if math.isfinite(v)},
+            tracking_uri=tracking_uri,
+            manifest_path=cfg.manifest_path,
+        )
+        typer.echo(f"{name:<24} mae={metrics['mae']:.6f}  [{verdict[name]}]")
+
+    typer.echo(f"best stage: {verdict['best_stage']} mae={verdict['best_mae']}")
+    typer.echo(f"gate (MAE <= {TARGET_MAE}): {verdict['gate_met']}")
+    typer.echo(f"P10-P90 coverage in 0.75-0.85: {verdict['coverage_in_band']}")
+
+    if freeze:
+        meta = forecast_report_meta(
+            results,
+            verdict,
+            tuned_params=tuned_params,
+            schedule_path=cfg.schedule_path,
+            manifest_path=cfg.manifest_path,
+        )
+        path = write_baseline_report(results, cfg.reports_dir / cfg.forecast_report_name, meta=meta)
+        typer.echo(f"froze {len(results)} stages -> {path}")

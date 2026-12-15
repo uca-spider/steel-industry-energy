@@ -73,8 +73,11 @@ class TwoStageForecaster:
     def predict_production_probability(self, X: pd.DataFrame) -> np.ndarray:
         """P(production day), averaged within each day so it is one decision per day."""
         raw = np.asarray(self.classifier.predict_proba(_as_model_frame(X)), dtype=float)
-        per_row = raw[:, 1]
-        series = pd.Series(per_row, index=X.index)
+        series = pd.Series(raw[:, 1], index=X.index)
+        if DAY_LEVEL not in (series.index.names or []):
+            # Serving shape: `build_day_features` returns one day with a plain
+            # index, so the whole frame is the day to decide about.
+            return np.full(len(series), float(series.mean()))
         return np.asarray(series.groupby(level=DAY_LEVEL).transform("mean"), dtype=float)
 
     def predict(self, X: pd.DataFrame) -> np.ndarray:
