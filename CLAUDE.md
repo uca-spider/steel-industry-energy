@@ -9,21 +9,34 @@ Temuan dan angka prototipe ada di `docs/prototype_findings.md`.
 
 ## Status
 
-*Terakhir diperbarui: 15 Des 2026, setelah M2 di-merge (PR #2, `f4de2b4`).*
+*Terakhir diperbarui: 16 Des 2026, setelah M3 di-merge (PR #5, `d1677b8`).*
 
-- **Selesai dan ada di `main`:** M0 (kerangka repo), M1 (data layer), M2 (evaluation harness).
-- **Milestone berikutnya: M3** — pembangun fitur + model pertama. Rencana M0–M2 ada di `docs/plan_m0.md`,
-  `docs/plan_m1.md`, `docs/plan_m2.md`; rencana M3 belum ditulis.
+- **Selesai dan ada di `main`:** M0 (kerangka repo), M1 (data layer), M2 (evaluation harness),
+  M3 (fitur + tangga model forecast).
+- **Milestone berikutnya: M4** — model klasifikasi `Load_Type`. Rencana M0–M3 ada di `docs/plan_m0.md`
+  … `docs/plan_m3.md`; rencana M4 belum ditulis.
 - `notebooks/00_prototype.ipynb` hanya **referensi eksplorasi**. Jangan menyalin logikanya ke `src/` begitu saja:
   konfigurasi forecast-nya dipilih langsung dari data uji.
-- **Baseline validasi sudah dibekukan** di `reports/baselines_validation.json`, dijaga
+- **Baseline validasi dibekukan** di `reports/baselines_validation.json`, dijaga
   `tests/test_frozen_baselines.py`. Terkuat: forecast `average_profile_4w` MAE 9,698;
-  klasifikasi `schedule_holidays` macro-F1 0,938. Baseline terkuat per task dicatat di blok `_meta`.
-- **Gate M3 = MAE ≤ 8,24** (15% di bawah 9,698). Ini lebih berat dari dugaan awal desain, yang mengira
-  seasonal naive adalah yang terkuat — lihat "Koreksi pasca-M2" di `docs/design.md`.
+  klasifikasi `schedule_holidays` macro-F1 0,938.
+- **Hasil M3 dibekukan** di `reports/forecast_validation.json` (+ `forecast_error_analysis.json`
+  dan dua PNG chart). **Gate M3 TIDAK tercapai:** terbaik `stage3_lgbm_quantile` MAE **8,817**
+  lawan target 8,24. Target tidak digeser (aturan 7); README menulis angka sebenarnya.
+  - Unggul 9,1% atas baseline **tidak signifikan**: Diebold–Mariano p = 0,399.
+  - Coverage P10–P90 = **0,629**, di luar pita 0,75–0,85. Cacat kalibrasi nyata (sintetis 0,628),
+    dikunci `xfail(strict=True)` di `tests/test_forecast_lgbm.py`.
+  - Stage 1 (ridge) dan stage 4 (two-stage) **dicoret** oleh aturan 3.
+  - Error terpusat: 5 hari Chuseok (23–27 Sep) = 16,7% baris tapi 24,8% total error absolut;
+    tanpa hari itu MAE 7,958 (di bawah gate).
+- **Catatan untuk M5:** ridge kalah di MAE tapi menang di `daily_total_mae` (516,7 vs 653,5) dan RMSE.
+  Kalau use case-nya pembelian energi harian, peringkat model berbalik. Putuskan sebelum retrain M5.
+- **Gate M4 (diputuskan 16 Des 2026): macro-F1 hari menyimpang ≥ 0,35** (baseline 0,196), dengan
+  macro-F1 keseluruhan tidak turun di bawah 0,938. Gate lama ("di atas aturan jadwal + libur") diganti
+  karena baseline itu sudah 0,938 — lihat "Koreksi gate M4" di `docs/design.md`.
 - Keputusan pra-M0 (29 Nov 2026) tercatat di tabel keputusan `docs/design.md`: horizon = day-ahead per
   15 menit; demo = Docker lokal + hosting gratis; bahasa = Inggris; deep learning = dicoret.
-- Satu milestone per sesi/PR. **Jangan mulai M3 sebelum user bilang mulai.**
+- Satu milestone per sesi/PR. **Jangan mulai M4 sebelum user bilang mulai.**
 
 ## Aturan yang tidak boleh dilanggar
 
