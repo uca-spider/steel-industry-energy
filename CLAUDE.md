@@ -31,9 +31,9 @@ Temuan dan angka prototipe ada di `docs/prototype_findings.md`.
     tanpa hari itu MAE 7,958 (di bawah gate).
 - **Catatan untuk M5:** ridge kalah di MAE tapi menang di `daily_total_mae` (516,7 vs 653,5) dan RMSE.
   Kalau use case-nya pembelian energi harian, peringkat model berbalik. Putuskan sebelum retrain M5.
-- **Gate M4 perlu ditetapkan dulu.** design.md menulis "macro-F1 di atas aturan jadwal + libur",
-  tapi baseline itu sudah 0,938 — nyaris tidak ada ruang. Nilai sebenarnya ada di hari menyimpang,
-  di mana baseline yang sama hanya dapat macro-F1 **0,196**. Tanyakan ke user sebelum menulis rencana M4.
+- **Gate M4 (diputuskan 16 Des 2026): macro-F1 hari menyimpang ≥ 0,35** (baseline 0,196), dengan
+  macro-F1 keseluruhan tidak turun di bawah 0,938. Gate lama ("di atas aturan jadwal + libur") diganti
+  karena baseline itu sudah 0,938 — lihat "Koreksi gate M4" di `docs/design.md`.
 - Keputusan pra-M0 (29 Nov 2026) tercatat di tabel keputusan `docs/design.md`: horizon = day-ahead per
   15 menit; demo = Docker lokal + hosting gratis; bahasa = Inggris; deep learning = dicoret.
 - Satu milestone per sesi/PR. **Jangan mulai M4 sebelum user bilang mulai.**

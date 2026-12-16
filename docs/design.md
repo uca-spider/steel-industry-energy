@@ -17,6 +17,7 @@ Kita membangun satu repo Python modular berstandar profesional. Isinya dua model
 | Deep learning (N-HiTS/TFT) | **Dicoret** dari scope | Diputuskan (29 Nov 2026) |
 | Target gate M3 (forecast) | **MAE ≤ 8,24** = 15% di bawah baseline terkuat terukur (9,698), bukan di bawah seasonal naive | Diputuskan (15 Des 2026) |
 | Penyimpanan MLflow | SQLite lokal (`mlruns.db`); penyimpanan file `./mlruns` sudah dipensiunkan MLflow | Diputuskan (M2, 14 Des 2026) |
+| Target gate M4 (klasifikasi) | **macro-F1 hari menyimpang ≥ 0,35** (dari 0,196), dengan macro-F1 keseluruhan tidak turun di bawah 0,938 | Diputuskan (16 Des 2026) |
 
 "Daily" saya artikan sebagai forecast **day-ahead dengan resolusi 15 menit**, bukan total per hari. Alasannya, total harian hanya menghasilkan 365 baris data, terlalu sedikit untuk melatih dan menguji model secara serius. Total harian tetap dilaporkan sebagai metrik turunan.
 
@@ -52,7 +53,7 @@ Kedua task punya ambang sukses yang dikunci sekarang, sebelum ada model, supaya 
 | Metrik utama | MAE (kWh per 15 menit) | Macro-F1 |
 | Metrik pendamping | RMSE, WAPE, MAE total harian, coverage interval | Akurasi, F1 per kelas, F1 khusus hari menyimpang |
 | Baseline yang harus dikalahkan | Baseline terkuat di validasi, **terukur di M2**: `forecast_average_profile_4w`, MAE 9,698 (bukan seasonal naive seperti dugaan awal) | Baseline terkuat di validasi, **terukur di M2**: `classify_schedule_holidays`, macro-F1 0,938 |
-| Ambang sukses | MAE ≥ 15% lebih rendah dari baseline terkuat, yaitu **MAE ≤ 8,24** (diputuskan 15 Des 2026), coverage P10–P90 di 75–85% | Macro-F1 di atas `classify_schedule_holidays`, dengan interval kepercayaan bootstrap yang tidak tumpang tindih |
+| Ambang sukses | MAE ≥ 15% lebih rendah dari baseline terkuat, yaitu **MAE ≤ 8,24** (diputuskan 15 Des 2026), coverage P10–P90 di 75–85% | **macro-F1 hari menyimpang ≥ 0,35** (diputuskan 16 Des 2026), dengan macro-F1 keseluruhan ≥ 0,938 |
 
 MAPE tidak dipakai. Konsumsi malam hari sekitar 3 kWh per 15 menit, sehingga error persentase membesar tanpa arti.
 
@@ -62,6 +63,15 @@ MAPE tidak dipakai. Konsumsi malam hari sekitar 3 kWh per 15 menit, sehingga err
 > sementara seasonal naive hanya 11,692. Aturannya tidak berubah — yang dibandingkan tetap baseline
 > terkuat (aturan #3) — tapi angkanya jadi jauh lebih berat: target M3 adalah **MAE ≤ 8,24**, bukan
 > ~11. Angka beku ada di `reports/baselines_validation.json`.
+
+> **Koreksi gate M4 (16 Des 2026).** Gate semula berbunyi "macro-F1 di atas aturan jadwal + libur".
+> Setelah baseline diukur di M2, aturan itu sudah mencapai **macro-F1 0,938** — ruang perbaikannya
+> nyaris habis, dan menang tipis di angka itu tidak membuktikan apa pun. Sementara pada **hari
+> menyimpang** (hari yang tidak mengikuti jadwal tarif) aturan yang sama hanya dapat **0,196**.
+> Di situlah model punya alasan untuk ada: kalender sudah menangani hari normal. Gate dipindahkan ke
+> macro-F1 hari menyimpang **≥ 0,35**, dengan syarat macro-F1 keseluruhan tidak turun di bawah 0,938
+> supaya perbaikan hari sulit tidak dibayar dengan kemunduran di hari biasa. Subset "hari menyimpang"
+> didefinisikan `evaluation/baseline_report.DEVIATING_MASK_SOURCE` dan sudah beku sejak M2.
 
 Angka prototipe hanya jadi acuan kasar, bukan target. Prototipe mendapat MAE baseline mingguan 12,94 vs LightGBM 10,22 untuk forecast, dan akurasi 0,943 (aturan jadwal) vs 0,956 (LightGBM) untuk klasifikasi. Konfigurasi prototipe dipilih langsung dari data uji, jadi angkanya optimis.
 
@@ -243,7 +253,7 @@ Ada delapan milestone berurutan. Masing-masing ditutup oleh gate yang bisa diper
 4. **M3: Model forecast** (2–3 hari). Fitur, tes anti-kebocoran, tangga model tahap 1–4, tuning.
    - Gate: MAE validasi minimal 15% di bawah baseline terkuat, yaitu MAE ≤ 8,24 (lihat koreksi pasca-M2).
 5. **M4: Model klasifikasi** (1–2 hari). B1 dan B2, ablasi fitur, analisis hari menyimpang.
-   - Gate: macro-F1 validasi di atas aturan jadwal + libur.
+   - Gate: **macro-F1 hari menyimpang ≥ 0,35** (baseline 0,196), dan macro-F1 keseluruhan tidak turun di bawah 0,938 — lihat "Koreksi gate M4".
 6. **M5: Evaluasi final** (1 hari). Latih ulang pada Jan–Sep, buka data uji sekali, analisis kesalahan, SHAP, model card.
    - Gate: `reports/final/` lengkap dan hasilnya dilaporkan apa adanya.
 7. **M6: Serving** (1–2 hari). CLI `predict`, FastAPI, dashboard Streamlit, Docker.
