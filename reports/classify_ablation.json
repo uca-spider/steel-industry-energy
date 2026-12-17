@@ -1,0 +1,72 @@
+[
+  {
+    "delta_vs_full": 0.0,
+    "group": "full",
+    "macro_f1_without": 0.8837510803802938,
+    "n_columns_dropped": 0,
+    "variant": "B2"
+  },
+  {
+    "delta_vs_full": null,
+    "group": "calendar",
+    "macro_f1_without": null,
+    "n_columns_dropped": 7,
+    "variant": "B2"
+  },
+  {
+    "delta_vs_full": 0.0,
+    "group": "tariff",
+    "macro_f1_without": 0.8837510803802938,
+    "n_columns_dropped": 1,
+    "variant": "B2"
+  },
+  {
+    "delta_vs_full": -0.018601776889637822,
+    "group": "holiday",
+    "macro_f1_without": 0.865149303490656,
+    "n_columns_dropped": 1,
+    "variant": "B2"
+  },
+  {
+    "delta_vs_full": 0.0,
+    "group": "electrical",
+    "macro_f1_without": 0.8837510803802938,
+    "n_columns_dropped": 0,
+    "variant": "B2"
+  },
+  {
+    "delta_vs_full": 0.0,
+    "group": "full",
+    "macro_f1_without": 0.9346050470484304,
+    "n_columns_dropped": 0,
+    "variant": "B1"
+  },
+  {
+    "delta_vs_full": -0.24983097501510843,
+    "group": "calendar",
+    "macro_f1_without": 0.684774072033322,
+    "n_columns_dropped": 7,
+    "variant": "B1"
+  },
+  {
+    "delta_vs_full": 0.008463803622788757,
+    "group": "tariff",
+    "macro_f1_without": 0.9430688506712191,
+    "n_columns_dropped": 1,
+    "variant": "B1"
+  },
+  {
+    "delta_vs_full": 0.0034949556474535015,
+    "group": "holiday",
+    "macro_f1_without": 0.9381000026958839,
+    "n_columns_dropped": 1,
+    "variant": "B1"
+  },
+  {
+    "delta_vs_full": -0.050853966668136574,
+    "group": "electrical",
+    "macro_f1_without": 0.8837510803802938,
+    "n_columns_dropped": 5,
+    "variant": "B1"
+  }
+]

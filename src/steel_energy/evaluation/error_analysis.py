@@ -126,3 +126,89 @@ def write_error_analysis(
         json.dumps(report, indent=2, sort_keys=True, default=str) + "\n", encoding="utf-8"
     )
     return destination
+
+
+DEVIATING_DAY_COLUMNS: tuple[str, ...] = (
+    "operational_day",
+    "day_type",
+    "is_holiday",
+    "n_wrong",
+    "accuracy",
+    "dominant_true",
+    "dominant_pred",
+)
+
+
+def _mode(values: pd.Series) -> Any:
+    """The most common label, with ties broken by sort order for reproducibility."""
+    return values.mode().iat[0]
+
+
+def classify_confusions(
+    y_true: pd.Series,
+    y_pred: pd.Series,
+    *,
+    operational_day: pd.Series,
+    mask: "pd.Series[bool]",
+) -> pd.DataFrame:
+    """Count every (true, predicted) pair on the masked rows, most frequent first.
+
+    ``operational_day`` is carried so the caller can pass the same frame it used
+    to build the mask; it is not aggregated over here.
+    """
+    selected = pd.DataFrame(
+        {
+            "y_true": pd.Series(y_true).to_numpy(),
+            "y_pred": pd.Series(y_pred).to_numpy(),
+            "operational_day": pd.Series(operational_day).to_numpy(),
+        }
+    ).loc[pd.Series(mask).to_numpy()]
+    counts = (
+        selected.groupby(["y_true", "y_pred"], observed=True)
+        .size()
+        .reset_index(name="n")
+        .sort_values("n", ascending=False, kind="stable")
+        .reset_index(drop=True)
+    )
+    return counts
+
+
+def deviating_day_table(
+    df: pd.DataFrame,
+    y_pred: pd.Series,
+    *,
+    mask: "pd.Series[bool]",
+    holidays: set[pd.Timestamp] | None = None,
+) -> pd.DataFrame:
+    """One row per deviating day, with enough context to explain the failure.
+
+    Without ``holidays`` the ``is_holiday`` column is all ``False``: the caller
+    owns the calendar, and guessing one here would quietly mislabel the days
+    that matter most.
+    """
+    frame = pd.DataFrame(
+        {
+            "operational_day": df["operational_day"].to_numpy(),
+            "y_true": df["Load_Type"].to_numpy(),
+            "y_pred": pd.Series(y_pred).to_numpy(),
+        }
+    ).loc[pd.Series(mask).to_numpy()]
+    if frame.empty:
+        return pd.DataFrame({column: pd.Series(dtype="object") for column in DEVIATING_DAY_COLUMNS})
+
+    frame["correct"] = frame["y_true"] == frame["y_pred"]
+    grouped = frame.groupby("operational_day", observed=True)
+    table = pd.DataFrame(
+        {
+            "n_wrong": grouped["correct"].apply(lambda values: int((~values).sum())),
+            "accuracy": grouped["correct"].mean(),
+            "dominant_true": grouped["y_true"].apply(_mode),
+            "dominant_pred": grouped["y_pred"].apply(_mode),
+        }
+    ).reset_index()
+    days = table["operational_day"]
+    table["day_type"] = day_type(days, holidays=holidays).to_numpy()
+    table["is_holiday"] = days.dt.normalize().isin(holidays or set()).to_numpy()
+    return table.loc[:, list(DEVIATING_DAY_COLUMNS)].sort_values(
+        "n_wrong", ascending=False, kind="stable"
+    )

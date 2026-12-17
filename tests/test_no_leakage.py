@@ -35,6 +35,7 @@ from steel_energy.evaluation.splits import (
     select_split,
 )
 from steel_energy.features.build import FEATURE_COLUMNS, build_day_features
+from steel_energy.features.classify import build_classify_matrix
 from steel_energy.models.baselines_forecast import average_profile, last_week, yesterday
 from steel_energy.models.schedule import load_schedule_table
 
@@ -214,3 +215,63 @@ def test_no_feature_is_a_raw_same_interval_measurement() -> None:
     raw_measurements = {"Usage_kWh", *BANNED_FOR_FORECAST}
 
     assert set(FEATURE_COLUMNS).isdisjoint(raw_measurements)
+
+
+# --- Task B (M4) -------------------------------------------------------------
+#
+# Task B's contract differs from Task A's: B1 may read the electrical values of
+# the interval it classifies, because the label is measured at that same
+# interval. B2 is day-ahead and may not. `CO2(tCO2)` is banned for both.
+
+B2_BANNED = (
+    "Usage_kWh",
+    "Lagging_Current_Reactive.Power_kVarh",
+    "Leading_Current_Reactive_Power_kVarh",
+    "Lagging_Current_Power_Factor",
+    "Leading_Current_Power_Factor",
+    "CO2(tCO2)",
+)
+
+
+def _classify_frame() -> pd.DataFrame:
+    df = _synthetic()
+    df["NSM"] = df["slot"] * 900
+    return df
+
+
+def _typed_calendars() -> tuple[set[pd.Timestamp], pd.DataFrame]:
+    cfg = load_data_config()
+    return set(load_holidays(cfg.holidays_path)["date"]), load_schedule_table(cfg.schedule_path)
+
+
+def test_b2_ignores_every_electrical_column() -> None:
+    """B2 is day-ahead: no same-interval measurement may move its features."""
+    df = _classify_frame()
+    holidays, table = _typed_calendars()
+
+    clean, _ = build_classify_matrix(df, holidays=holidays, schedule_table=table, variant="B2")
+
+    poisoned = df.copy()
+    for column in B2_BANNED:
+        poisoned[column] = poisoned[column] * 1000
+    after, _ = build_classify_matrix(
+        poisoned, holidays=holidays, schedule_table=table, variant="B2"
+    )
+
+    pd.testing.assert_frame_equal(clean, after)
+
+
+def test_neither_classify_variant_reads_co2() -> None:
+    df = _classify_frame()
+    holidays, table = _typed_calendars()
+
+    for variant in ("B1", "B2"):
+        clean, _ = build_classify_matrix(
+            df, holidays=holidays, schedule_table=table, variant=variant
+        )
+        poisoned = df.copy()
+        poisoned["CO2(tCO2)"] = 1e9
+        after, _ = build_classify_matrix(
+            poisoned, holidays=holidays, schedule_table=table, variant=variant
+        )
+        pd.testing.assert_frame_equal(clean, after, obj=variant)

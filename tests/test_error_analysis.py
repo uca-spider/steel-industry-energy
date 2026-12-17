@@ -12,11 +12,15 @@ import pytest
 
 from steel_energy.evaluation.backtest import SLOTS_PER_DAY
 from steel_energy.evaluation.error_analysis import (
+    DEVIATING_DAY_COLUMNS,
+    classify_confusions,
+    deviating_day_table,
     error_by_day_class,
     error_by_hour,
     error_by_weekday,
     worst_days,
 )
+from steel_energy.models.baselines_classify import deviating_day_mask
 
 START = pd.Timestamp("2018-01-01")  # a Monday
 
@@ -111,3 +115,76 @@ def test_the_report_bundles_every_mandatory_breakdown(tmp_path: Path) -> None:
     assert set(report) == {"by_hour", "by_weekday", "by_day_class", "worst_days"}
     assert len(report["by_hour"]) == 24
     assert report["worst_days"][0]["operational_day"] == "2018-01-04"
+
+
+# --- Task B: deviating-day analysis -------------------------------------------------
+#
+# The classification gate is scored on deviating days only, so each of those days
+# has to be explainable one at a time rather than counted in aggregate.
+
+NEW_YEAR = pd.Timestamp("2018-01-01")
+
+
+def _labelled(n_days: int = 6) -> pd.DataFrame:
+    """One row per (day, slot), every row truly ``Medium_Load``."""
+    rows = [
+        {
+            "operational_day": START + pd.Timedelta(days=offset),
+            "slot": slot,
+            "Load_Type": "Medium_Load",
+        }
+        for offset in range(n_days)
+        for slot in range(SLOTS_PER_DAY)
+    ]
+    return pd.DataFrame(rows)
+
+
+def _predictions(df: pd.DataFrame, wrong: dict[int, int]) -> pd.Series:
+    """Predict ``Medium_Load`` everywhere, except ``wrong[day offset]`` slots."""
+    y_pred = pd.Series("Medium_Load", index=df.index, dtype="object")
+    for offset, count in wrong.items():
+        day = START + pd.Timedelta(days=offset)
+        hit = (df["operational_day"] == day) & (df["slot"] < count)
+        y_pred[hit] = "Light_Load"
+    return y_pred
+
+
+def test_confusions_count_every_masked_mistake() -> None:
+    df = _labelled()
+    y_pred = _predictions(df, {2: 10})
+    mask = deviating_day_mask(df, y_pred)
+
+    confusions = classify_confusions(
+        df["Load_Type"], y_pred, operational_day=df["operational_day"], mask=mask
+    )
+
+    # Only day 2 is masked (96 rows); 10 of them were called Light_Load.
+    pairs = {(row.y_true, row.y_pred): row.n for row in confusions.itertuples()}
+    assert pairs == {("Medium_Load", "Medium_Load"): 86, ("Medium_Load", "Light_Load"): 10}
+
+
+def test_every_deviating_day_gets_a_row_with_a_reason() -> None:
+    df = _labelled()
+    y_pred = _predictions(df, {0: 4, 2: 10})
+    mask = deviating_day_mask(df, y_pred)
+
+    table = deviating_day_table(df, y_pred, mask=mask, holidays={NEW_YEAR})
+
+    assert len(table) == 2
+    for column in ("day_type", "is_holiday", "dominant_true", "dominant_pred"):
+        assert table[column].notna().all()
+    first = table.set_index("operational_day").loc[NEW_YEAR]
+    assert bool(first["is_holiday"]) is True
+    assert first["n_wrong"] == 4
+    assert first["accuracy"] == pytest.approx(92 / 96)
+
+
+def test_an_empty_mask_gives_an_empty_table_not_a_crash() -> None:
+    df = _labelled()
+    y_pred = _predictions(df, {})
+    mask = deviating_day_mask(df, y_pred)
+
+    table = deviating_day_table(df, y_pred, mask=mask)
+
+    assert table.empty
+    assert list(table.columns) == list(DEVIATING_DAY_COLUMNS)
