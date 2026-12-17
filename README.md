@@ -50,8 +50,9 @@ uv run mlflow ui --backend-store-uri sqlite:///mlruns.db
 
 All numbers are on the **validation split (September 2018)**. The test period
 (Oct–Dec 2018) is locked and has not been read. Frozen in
-[reports/baselines_validation.json](reports/baselines_validation.json) and
-[reports/forecast_validation.json](reports/forecast_validation.json).
+[reports/baselines_validation.json](reports/baselines_validation.json),
+[reports/forecast_validation.json](reports/forecast_validation.json) and
+[reports/classify_validation.json](reports/classify_validation.json).
 
 ### Task A — day-ahead forecast (MAE, kWh per 15-minute interval)
 
@@ -126,7 +127,76 @@ conditional *median*, while `P(production) × profile` is a conditional *mean*.
 | baseline: tariff schedule rule | 0.880 | [0.78, 0.96] |
 | **baseline: schedule + holidays** | **0.938** | [0.86, 1.00] |
 
-Models for Task B arrive at M4.
+The schedule-plus-holidays rule already scores 0.938 overall, so "beat the
+baseline on macro-F1" is not a meaningful target. The M4 gate is therefore
+macro-F1 **on the days the rule gets wrong**, where that same rule scores
+**0.196**, with the overall score not allowed to fall below 0.938.
+
+Two feature variants run the same three-stage ladder, and **they are not
+comparable with each other**:
+
+- **B2 — day-ahead.** Calendar only. Answers the same question as the baseline
+  rule and as a tariff-planning use case, so the gate is decided here.
+- **B1 — nowcast.** Also reads the same interval's electrical measurements.
+  Useful, but it cannot be run a day ahead.
+
+| stage | variant | macro-F1 | deviating-days macro-F1 | 95% CI (deviating) |
+|---|---|---|---|---|
+| baseline: schedule + holidays | — | 0.938 | 0.196 | |
+| stage 1 logistic regression | B2 | 0.863 | 0.545 | [0.20, 0.65] |
+| stage 2 LightGBM | B2 | 0.884 | 0.804 | [0.20, 1.00] |
+| **stage 3 rule + correction** | **B2** | **0.819** | **1.000** | [0.33, 1.00] |
+| stage 1 logistic regression | B1 | 0.952 | 0.706 | [0.30, 0.71] |
+| stage 2 LightGBM | B1 | 0.935 | 0.831 | [0.31, 0.90] |
+| stage 3 rule + correction | B1 | 0.921 | 1.000 | [0.33, 1.00] |
+
+**Gate M4 is NOT met.** The deviating-days target of 0.35 is cleared by every
+stage, but the day-ahead ladder never holds the overall floor of 0.938: its best
+deviating-day stage scores **0.819** overall. The target was not moved
+(CLAUDE.md rule 7).
+
+What that trade-off is: stage 3 overrides the schedule rule on days a detector
+flags as deviating. It fixes all three deviating validation days completely, and
+pays for it by overriding ordinary days it should have left alone — overall
+macro-F1 drops from the rule's 0.938 to 0.819.
+
+**Read the deviating-day numbers with the sample size in view.** The validation
+split contains **3 deviating days / 288 rows** out of 30 days. That is why every
+deviating-day figure above carries a CI reaching down to 0.33, and why the same
+metric is measured again across the four training folds:
+
+| measurement | deviating-days macro-F1 |
+|---|---|
+| validation, B2 stage 2 | 0.804 |
+| 4-fold CV on train, B2 stage 2 | 0.610 (SD 0.087) |
+
+The two agree that the 0.35 target is cleared, which is what `cv_agrees_with_val`
+records in the frozen report. A 1.000 on 288 rows is not evidence of a solved
+problem.
+
+One stage does clear both thresholds: **B1 stage 1** (overall 0.952, deviating
+0.706). It is a nowcast, so it is reported but not counted — the 0.938 floor came
+from a calendar-only rule, and beating it with a model that reads the current
+interval's kWh is not a like-for-like win.
+
+#### Which features carry it
+
+From [reports/classify_ablation.json](reports/classify_ablation.json); negative
+means dropping the group hurt. The groups are overlapping views, not a
+partition — dropping `calendar` also removes `tariff_period` and `is_holiday`.
+
+| group dropped | B2 (day-ahead) | B1 (nowcast) |
+|---|---|---|
+| calendar block | not measurable (nothing left) | −0.250 |
+| electrical block | n/a (not in B2) | −0.051 |
+| `tariff_period` | 0.000 | +0.008 |
+| `is_holiday` | −0.019 | +0.003 |
+
+The tariff period contributes nothing and the holiday flag slightly *hurts* the
+nowcast — the electrical readings already carry what those columns encode.
+
+Frozen in [reports/classify_validation.json](reports/classify_validation.json),
+with the per-day table of all three deviating days in its `_meta`.
 
 ## Development
 
