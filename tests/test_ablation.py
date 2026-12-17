@@ -88,3 +88,15 @@ def test_write_ablation_freezes_the_table(
 
     records = json.loads(path.read_text(encoding="utf-8"))
     assert {record["group"] for record in records} == set(FEATURE_GROUPS) | {"full"}
+
+
+def test_dropping_every_column_gives_nan_not_a_crash(
+    split: tuple[pd.DataFrame, pd.Series, pd.DataFrame, pd.Series],
+) -> None:
+    """B2 has nothing but the calendar block, so its calendar row is empty by nature."""
+    X_train, y_train, X_score, y_score = split
+    whole = {"everything": tuple(X_train.columns)}
+
+    result = ablate(X_train, y_train, X_score, y_score, groups=whole).set_index("group")
+
+    assert result.loc[["everything"], "macro_f1_without"].isna().all()

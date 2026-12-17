@@ -30,6 +30,8 @@ class DataConfig(BaseModel):
     reports_dir: Path = Path("reports")
     forecast_report_name: str = "forecast_validation.json"
     forecast_error_analysis_name: str = "forecast_error_analysis.json"
+    classify_report_name: str = "classify_validation.json"
+    classify_ablation_name: str = "classify_ablation.json"
 
 
 def load_data_config(path: Path = Path("configs/data.yaml")) -> DataConfig:

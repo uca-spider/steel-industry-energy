@@ -7,6 +7,7 @@ a test of their own here.
 """
 
 import math
+from pathlib import Path
 
 import pandas as pd
 import pytest
@@ -17,7 +18,9 @@ from steel_energy.evaluation.classify_report import (
     DEVIATING_TARGET_F1,
     OVERALL_FLOOR_F1,
     classify_metrics,
+    classify_report_meta,
     classify_verdict,
+    deviating_f1_across_folds,
     frozen_deviating_mask,
     run_classify_ladder,
 )
@@ -172,3 +175,69 @@ def test_the_ladder_scores_every_stage_of_every_variant_on_the_frozen_mask() -> 
     for key, metrics in results.items():
         assert metrics["n_deviating_days"] == 1.0, key
         assert not math.isnan(metrics["macro_f1_deviating_days"]), key
+
+
+def test_the_meta_records_the_subset_size() -> None:
+    """The gate rests on a handful of days; the report says how many, up front."""
+    results = _results(0.40, 0.94)
+    results["B2_stage1_logreg"]["n_deviating_days"] = 3.0
+    results["B2_stage1_logreg"]["n_deviating_rows"] = 288.0
+    verdict = classify_verdict(results, baseline=0.196)
+
+    meta = classify_report_meta(
+        results,
+        verdict,
+        schedule_path=Path("data/external/tariff_periods.csv"),
+        cv_deviating_f1=(0.31, 0.08),
+    )
+
+    assert meta["deviating_days_val"] == "3"
+    assert meta["deviating_rows_val"] == "288"
+    assert meta["cv_deviating_f1_mean"] == "0.310000"
+    assert meta["cv_deviating_f1_sd"] == "0.080000"
+
+
+def test_cv_cross_check_returns_a_mean_and_a_spread() -> None:
+    df = _full_frame(n_days=70)
+    days = pd.DatetimeIndex(sorted(df["operational_day"].unique()))
+    table = build_schedule_table(df)
+
+    mean, sd = deviating_f1_across_folds(
+        df, days, holidays=set(), schedule_table=table, variant="B2"
+    )
+
+    assert math.isfinite(mean)
+    assert math.isfinite(sd)
+    assert sd >= 0.0
+
+
+def test_the_verdict_prefers_a_stage_that_clears_the_overall_floor() -> None:
+    """Picking by deviating-F1 alone can hand the gate to a stage that fails it."""
+    results = {
+        "B2_stage2_lgbm": {"macro_f1_deviating_days": 0.90, "macro_f1": 0.80},
+        "B2_stage3_corrected": {"macro_f1_deviating_days": 0.40, "macro_f1": 0.95},
+    }
+
+    verdict = classify_verdict(results, baseline=0.196)
+
+    assert verdict["best_stage"] == "B2_stage3_corrected"
+    assert verdict["gate_met"] == "yes"
+    # The unconstrained winner is still on the record, so nothing is hidden.
+    assert verdict["highest_deviating_stage"] == "B2_stage2_lgbm"
+    assert verdict["highest_deviating_f1"] == "0.900000"
+
+
+def test_the_gate_is_decided_on_the_day_ahead_variant() -> None:
+    """B1 sees the current interval's kWh; the 0.938 floor came from a calendar rule."""
+    results = {
+        "B2_stage3_corrected": {"macro_f1_deviating_days": 1.00, "macro_f1": 0.82},
+        "B1_stage1_logreg": {"macro_f1_deviating_days": 0.71, "macro_f1": 0.95},
+    }
+
+    verdict = classify_verdict(results, baseline=0.196)
+
+    assert verdict["primary_variant"] == "B2"
+    assert verdict["best_stage"] == "B2_stage3_corrected"
+    assert verdict["gate_met"] == "no"
+    assert verdict["nowcast_best_stage"] == "B1_stage1_logreg"
+    assert verdict["nowcast_gate_met"] == "yes"

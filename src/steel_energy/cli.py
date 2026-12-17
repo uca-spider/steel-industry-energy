@@ -2,14 +2,16 @@
 
 import math
 from pathlib import Path
+from typing import cast
 
 import pandas as pd
 import typer
 
-from steel_energy.config import load_data_config
+from steel_energy.config import DataConfig, load_data_config
 from steel_energy.data.holidays_kr import load_holidays
 from steel_energy.data.ingest import download_raw
 from steel_energy.data.load import build_processed, read_raw_csv, write_processed_parquet
+from steel_energy.evaluation.ablation import ablate, write_ablation
 from steel_energy.evaluation.baseline_report import (
     PRIMARY_METRIC,
     evaluate_baselines,
@@ -17,7 +19,21 @@ from steel_energy.evaluation.baseline_report import (
     write_baseline_report,
 )
 from steel_energy.evaluation.charts import write_charts
-from steel_energy.evaluation.error_analysis import write_error_analysis
+from steel_energy.evaluation.classify_report import (
+    DEFAULT_VARIANTS,
+    DEVIATING_TARGET_F1,
+    OVERALL_FLOOR_F1,
+    classify_report_meta,
+    classify_verdict,
+    deviating_f1_across_folds,
+    frozen_baseline_deviating_f1,
+    frozen_deviating_mask,
+    run_classify_ladder,
+)
+from steel_energy.evaluation.error_analysis import (
+    deviating_day_table,
+    write_error_analysis,
+)
 from steel_energy.evaluation.forecast_report import (
     TARGET_MAE,
     forecast_report_meta,
@@ -27,6 +43,7 @@ from steel_energy.evaluation.forecast_report import (
 )
 from steel_energy.evaluation.splits import Split, operational_days, select_split
 from steel_energy.evaluation.tracking import log_run, sqlite_uri
+from steel_energy.features.classify import Variant, build_classify_matrix
 from steel_energy.models.schedule import (
     build_schedule_table,
     load_schedule_table,
@@ -126,14 +143,14 @@ def evaluate(
 
 @app.command()
 def train(
-    task: str = typer.Argument("forecast", help="only `forecast` exists; classify is M4"),
+    task: str = typer.Argument("forecast", help="`forecast` or `classify`"),
     config: Path = Path("configs/data.yaml"),
     tune: bool = False,
     freeze: bool = False,
 ) -> None:
-    """Fit the forecast ladder on train, score it on validation, report the gate."""
-    if task != "forecast":
-        raise typer.BadParameter(f"unknown task {task!r}; supported: forecast")
+    """Fit a model ladder on train, score it on validation, report the gate."""
+    if task not in {"forecast", "classify"}:
+        raise typer.BadParameter(f"unknown task {task!r}; supported: forecast, classify")
 
     cfg = load_data_config(config)
     processed_path = cfg.processed_dir / "steel.parquet"
@@ -147,6 +164,19 @@ def train(
     train_days = operational_days(select_split(processed, Split.TRAIN))
     score_days = operational_days(select_split(processed, Split.VAL))
     tracking_uri = sqlite_uri(cfg.mlflow_db_path)
+
+    if task == "classify":
+        _train_classify(
+            cfg,
+            processed,
+            holidays=holidays,
+            schedule_table=schedule_table,
+            train_days=train_days,
+            score_days=score_days,
+            tracking_uri=tracking_uri,
+            freeze=freeze,
+        )
+        return
 
     tuned_params: dict[str, object] | None = None
     if tune:
@@ -219,4 +249,105 @@ def train(
             manifest_path=cfg.manifest_path,
         )
         path = write_baseline_report(results, cfg.reports_dir / cfg.forecast_report_name, meta=meta)
+        typer.echo(f"froze {len(results)} stages -> {path}")
+
+
+def _train_classify(
+    cfg: object,
+    processed: pd.DataFrame,
+    *,
+    holidays: set[pd.Timestamp],
+    schedule_table: pd.DataFrame,
+    train_days: pd.DatetimeIndex,
+    score_days: pd.DatetimeIndex,
+    tracking_uri: str,
+    freeze: bool,
+) -> None:
+    """Task B's ladder: both variants, scored on the frozen deviating subset."""
+    config = cast("DataConfig", cfg)
+    predictions: dict[str, pd.Series] = {}
+    results = run_classify_ladder(
+        processed,
+        train_days=train_days,
+        score_days=score_days,
+        holidays=holidays,
+        schedule_table=schedule_table,
+        predictions_out=predictions,
+    )
+    baseline = frozen_baseline_deviating_f1(config.reports_dir)
+    verdict = classify_verdict(results, baseline=baseline)
+
+    for name, metrics in results.items():
+        log_run(
+            config.mlflow_experiment,
+            name,
+            params={"stage": name, "split": Split.VAL.value, "task": "classify"},
+            metrics={k: v for k, v in metrics.items() if math.isfinite(v)},
+            tracking_uri=tracking_uri,
+            manifest_path=config.manifest_path,
+        )
+        typer.echo(
+            f"{name:<22} macro_f1={metrics['macro_f1']:.6f}  "
+            f"deviating={metrics['macro_f1_deviating_days']:.6f}  [{verdict[name]}]"
+        )
+
+    best = verdict["best_stage"]
+    typer.echo(f"best stage: {best} deviating_f1={verdict['best_deviating_f1']}")
+    typer.echo(
+        f"gate (deviating >= {DEVIATING_TARGET_F1}, overall >= {OVERALL_FLOOR_F1}): "
+        f"{verdict['gate_met']}"
+    )
+
+    # The validation subset is three days wide, so the same metric is measured
+    # again across the training folds before any claim is made about it.
+    variant = best.split("_", 1)[0]
+    cv_mean, cv_sd = deviating_f1_across_folds(
+        processed,
+        train_days,
+        holidays=holidays,
+        schedule_table=schedule_table,
+        variant=cast("Variant", variant),
+    )
+    typer.echo(f"cv cross-check ({variant}): mean={cv_mean:.6f} sd={cv_sd:.6f}")
+
+    score = processed[processed["operational_day"].isin(score_days)]
+    table = deviating_day_table(
+        score,
+        predictions[best],
+        mask=frozen_deviating_mask(score, schedule_table=schedule_table, holidays=holidays),
+        holidays=holidays,
+    )
+    typer.echo(f"deviating days scored: {len(table)}")
+
+    if freeze:
+        # Both variants: B2 holds only the calendar block, so its electrical row
+        # is empty and its calendar row drops everything. B1 is where the
+        # contribution of each group is actually visible.
+        train = processed[processed["operational_day"].isin(train_days)]
+        tables = []
+        for ablated in DEFAULT_VARIANTS:
+            X_train, y_train = build_classify_matrix(
+                train, holidays=holidays, schedule_table=schedule_table, variant=ablated
+            )
+            X_score, y_score = build_classify_matrix(
+                score, holidays=holidays, schedule_table=schedule_table, variant=ablated
+            )
+            tables.append(ablate(X_train, y_train, X_score, y_score).assign(variant=ablated))
+        ablation_path = write_ablation(
+            pd.concat(tables, ignore_index=True),
+            config.reports_dir / config.classify_ablation_name,
+        )
+        typer.echo(f"ablation -> {ablation_path}")
+
+        meta = classify_report_meta(
+            results,
+            verdict,
+            schedule_path=config.schedule_path,
+            manifest_path=config.manifest_path,
+            cv_deviating_f1=(cv_mean, cv_sd),
+        )
+        meta["deviating_day_table"] = table.to_json(orient="records", date_format="iso")
+        path = write_baseline_report(
+            results, config.reports_dir / config.classify_report_name, meta=meta
+        )
         typer.echo(f"froze {len(results)} stages -> {path}")

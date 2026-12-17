@@ -35,6 +35,7 @@ from steel_energy.evaluation.metrics import (
     macro_f1_on_subset,
     per_class_f1,
 )
+from steel_energy.evaluation.splits import expanding_cv_folds
 from steel_energy.evaluation.stats import block_bootstrap_ci_rows
 from steel_energy.evaluation.tracking import git_commit, raw_data_sha256
 from steel_energy.features.classify import Variant, build_classify_matrix
@@ -57,6 +58,9 @@ OVERALL_FLOOR_F1 = 0.938
 
 #: Both variants, day-ahead first: B2 is the one the tariff use case needs.
 DEFAULT_VARIANTS: tuple[Variant, ...] = ("B2", "B1")
+
+#: The gate is decided on the day-ahead variant; B1 is reported as a nowcast.
+PRIMARY_VARIANT = "B2"
 
 DEVIATING_METRIC = "macro_f1_deviating_days"
 OVERALL_METRIC = "macro_f1"
@@ -253,6 +257,47 @@ def run_classify_ladder(
     return results
 
 
+def deviating_f1_across_folds(
+    processed: pd.DataFrame,
+    train_days: pd.DatetimeIndex,
+    *,
+    holidays: set[pd.Timestamp],
+    schedule_table: pd.DataFrame,
+    variant: Variant,
+    stage: str = "stage2_lgbm",
+    seed: int = 42,
+) -> tuple[float, float]:
+    """Mean and SD of the deviating-day score over the expanding-window folds.
+
+    Validation gives the gate only three deviating days. That number can move a
+    long way on one day's luck, so the same metric is measured again over the
+    training split's folds and reported beside it; when the two disagree the
+    report says so rather than claiming the gate.
+
+    Folds whose rule makes no mistake contribute no score (NaN), rather than a
+    0.0 that would drag the mean down for the wrong reason.
+    """
+    scores: list[float] = []
+    for fold_train, fold_score in expanding_cv_folds(train_days):
+        fold = run_classify_ladder(
+            processed,
+            train_days=fold_train,
+            score_days=fold_score,
+            holidays=holidays,
+            schedule_table=schedule_table,
+            variants=(variant,),
+            seed=seed,
+        )
+        score = fold[f"{variant}_{stage}"][DEVIATING_METRIC]
+        if not math.isnan(score):
+            scores.append(score)
+
+    if not scores:
+        return float("nan"), float("nan")
+    values = np.asarray(scores, dtype=float)
+    return float(values.mean()), float(values.std(ddof=0))
+
+
 def _truncate6(value: float) -> str:
     """Six decimals, always toward zero: rule 7 forbids rounding into a pass."""
     if math.isnan(value):
@@ -262,6 +307,18 @@ def _truncate6(value: float) -> str:
 
 def _variant_of(key: str) -> str:
     return key.split("_", 1)[0]
+
+
+def _best(scores: dict[str, float], results: dict[str, dict[str, float]]) -> str:
+    """Highest deviating score among stages that clear the overall floor.
+
+    Ranking on the deviating score alone can crown a stage that fails the floor
+    while another stage in the same ladder meets both conditions -- the gate
+    would then read "no" with a qualifying model sitting in the report.
+    """
+    clearing = [key for key in scores if results[key][OVERALL_METRIC] >= OVERALL_FLOOR_F1]
+    candidates = clearing or list(scores)
+    return max(candidates, key=lambda key: scores[key])
 
 
 def classify_verdict(
@@ -293,10 +350,18 @@ def classify_verdict(
     if not scored:
         raise ValueError("no ladder stage produced a deviating-day score")
 
-    best_stage = max(scored, key=lambda key: scored[key])
-    best_deviating = scored[best_stage]
+    # The gate's 0.938 floor is the calendar-only schedule rule's own score, so
+    # only the day-ahead variant answers the same question. B1 reads the current
+    # interval's kWh; letting it decide the gate would compare a nowcast with a
+    # calendar and call the difference progress (rule 7).
+    primary = {key: value for key, value in scored.items() if _variant_of(key) == PRIMARY_VARIANT}
+    chosen = primary or scored
+    best_stage = _best(chosen, results)
+
+    best_deviating = chosen[best_stage]
     overall = results[best_stage][OVERALL_METRIC]
 
+    verdict["primary_variant"] = PRIMARY_VARIANT
     verdict["best_stage"] = best_stage
     verdict["best_deviating_f1"] = _truncate6(best_deviating)
     verdict["deviating_target_f1"] = f"{DEVIATING_TARGET_F1:.6f}"
@@ -311,11 +376,48 @@ def classify_verdict(
     # the ordinary ones has not improved the thing anyone would deploy.
     verdict["gate_met"] = "yes" if target_met and floor_met else "no"
 
+    # The stage with the highest deviating score regardless of the floor, so
+    # preferring a floor-clearing stage never looks like hiding a better one.
+    highest = max(chosen, key=lambda key: chosen[key])
+    verdict["highest_deviating_stage"] = highest
+    verdict["highest_deviating_f1"] = _truncate6(chosen[highest])
+
+    nowcast = {key: value for key, value in scored.items() if _variant_of(key) != PRIMARY_VARIANT}
+    if nowcast:
+        nowcast_stage = _best(nowcast, results)
+        nowcast_overall = results[nowcast_stage][OVERALL_METRIC]
+        verdict["nowcast_best_stage"] = nowcast_stage
+        verdict["nowcast_best_deviating_f1"] = _truncate6(nowcast[nowcast_stage])
+        verdict["nowcast_overall_f1"] = _truncate6(nowcast_overall)
+        verdict["nowcast_gate_met"] = (
+            "yes"
+            if nowcast[nowcast_stage] >= DEVIATING_TARGET_F1 and nowcast_overall >= OVERALL_FLOOR_F1
+            else "no"
+        )
+
     if baseline is not None:
         verdict["baseline_deviating_f1"] = _truncate6(baseline)
         verdict["beats_baseline"] = "yes" if best_deviating > baseline else "no"
 
     return verdict
+
+
+def frozen_baseline_deviating_f1(
+    reports_dir: Path,
+    name: str = "baselines_validation.json",
+) -> float | None:
+    """The frozen deviating-day macro-F1 of :data:`BASELINE_TO_BEAT`, if on disk.
+
+    Read from the committed M2 report rather than hard-coded, so rule 3's bar
+    is the number that was actually frozen.
+    """
+    path = Path(reports_dir) / name
+    if not path.is_file():
+        return None
+    entry = json.loads(path.read_text(encoding="utf-8")).get(BASELINE_TO_BEAT)
+    if not entry or entry.get(DEVIATING_METRIC) is None:
+        return None
+    return float(entry[DEVIATING_METRIC])
 
 
 def classify_report_meta(
@@ -324,18 +426,38 @@ def classify_report_meta(
     *,
     schedule_path: Path,
     manifest_path: Path | None = None,
+    cv_deviating_f1: tuple[float, float] | None = None,
     split: str = "val",
 ) -> dict[str, str]:
-    """Provenance for the frozen classification report."""
+    """Provenance for the frozen classification report, with the sample size.
+
+    ``deviating_days_val`` is in ``_meta`` on purpose: the gate is a macro-F1
+    over a handful of days, and a reader who sees the score without the count
+    will over-read it.
+    """
+    best = results.get(verdict["best_stage"], {})
     meta = {
         "split": split,
         "git_commit": git_commit(),
         "schedule_sha256": sha256_file(Path(schedule_path)),
         "baseline_to_beat": BASELINE_TO_BEAT,
         "deviating_mask_from": BASELINE_TO_BEAT,
+        "deviating_days_val": f"{int(best.get('n_deviating_days', 0))}",
+        "deviating_rows_val": f"{int(best.get('n_deviating_rows', 0))}",
         "stages": json.dumps(sorted(results), sort_keys=True),
         **verdict,
     }
+    if cv_deviating_f1 is not None:
+        mean, sd = cv_deviating_f1
+        meta["cv_deviating_f1_mean"] = f"{mean:.6f}"
+        meta["cv_deviating_f1_sd"] = f"{sd:.6f}"
+        # The gate is only claimed when both measurements agree, so the
+        # disagreement is recorded as a fact rather than left to the reader.
+        if not math.isnan(mean):
+            agrees = (mean >= DEVIATING_TARGET_F1) == (verdict["deviating_target_met"] == "yes")
+            meta["cv_agrees_with_val"] = "yes" if agrees else "no"
+            if not agrees:
+                meta["gate_met"] = "no"
     if manifest_path is not None:
         meta["data_sha256"] = raw_data_sha256(manifest_path) or "unknown"
     return meta

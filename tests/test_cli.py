@@ -94,11 +94,22 @@ def _minimal_config_yaml(tmp_path: Path) -> Path:
 
 def test_train_rejects_an_unknown_task(tmp_path: Path) -> None:
     result = runner.invoke(
-        app, ["train", "classify", "--config", str(_minimal_config_yaml(tmp_path))]
+        app, ["train", "nowcast", "--config", str(_minimal_config_yaml(tmp_path))]
     )
 
     assert result.exit_code != 0
     assert "forecast" in result.output
+
+
+def test_train_classify_is_a_supported_task(tmp_path: Path) -> None:
+    """It must fail on the absent parquet, not on the task name."""
+    result = runner.invoke(
+        app, ["train", "classify", "--config", str(_minimal_config_yaml(tmp_path))]
+    )
+
+    assert result.exit_code != 0
+    assert "steel ingest" in result.output
+    assert "unknown task" not in result.output
 
 
 def test_train_rejects_missing_processed_data(tmp_path: Path) -> None:
