@@ -31,6 +31,7 @@ from steel_energy.evaluation.classify_report import (
     run_classify_ladder,
 )
 from steel_energy.evaluation.error_analysis import (
+    classify_confusions,
     deviating_day_table,
     write_error_analysis,
 )
@@ -300,24 +301,39 @@ def _train_classify(
 
     # The validation subset is three days wide, so the same metric is measured
     # again across the training folds before any claim is made about it.
-    variant = best.split("_", 1)[0]
+    variant, stage = best.split("_", 1)
     cv_mean, cv_sd = deviating_f1_across_folds(
         processed,
         train_days,
         holidays=holidays,
         schedule_table=schedule_table,
         variant=cast("Variant", variant),
+        stage=stage,
     )
-    typer.echo(f"cv cross-check ({variant}): mean={cv_mean:.6f} sd={cv_sd:.6f}")
+    typer.echo(f"cv cross-check ({best}): mean={cv_mean:.6f} sd={cv_sd:.6f}")
 
     score = processed[processed["operational_day"].isin(score_days)]
-    table = deviating_day_table(
-        score,
-        predictions[best],
-        mask=frozen_deviating_mask(score, schedule_table=schedule_table, holidays=holidays),
-        holidays=holidays,
-    )
+    deviating = frozen_deviating_mask(score, schedule_table=schedule_table, holidays=holidays)
+    table = deviating_day_table(score, predictions[best], mask=deviating, holidays=holidays)
     typer.echo(f"deviating days scored: {len(table)}")
+
+    # The deviating-day table alone cannot explain this gate: the best stage
+    # fixes those days outright, and the floor was missed on the *ordinary*
+    # days it overrode. Both sets go in, or the committed analysis explains
+    # nothing about the failure it sits beside.
+    wrong = pd.Series(predictions[best].to_numpy() != score["Load_Type"].to_numpy())
+    wrong.index = score.index
+    bad_days = score["operational_day"].isin(score.loc[wrong, "operational_day"].unique())
+    errors = deviating_day_table(score, predictions[best], mask=bad_days, holidays=holidays)
+    ordinary = errors[~errors["operational_day"].isin(table["operational_day"])]
+    typer.echo(f"ordinary days damaged: {len(ordinary)} ({int(ordinary['n_wrong'].sum())} rows)")
+
+    confusions = classify_confusions(
+        score["Load_Type"],
+        predictions[best],
+        operational_day=score["operational_day"],
+        mask=deviating,
+    )
 
     if freeze:
         # Both variants: B2 holds only the calendar block, so its electrical row
@@ -345,8 +361,11 @@ def _train_classify(
             schedule_path=config.schedule_path,
             manifest_path=config.manifest_path,
             cv_deviating_f1=(cv_mean, cv_sd),
+            cv_stage=best,
         )
         meta["deviating_day_table"] = table.to_json(orient="records", date_format="iso")
+        meta["damaged_ordinary_day_table"] = ordinary.to_json(orient="records", date_format="iso")
+        meta["confusions_deviating"] = confusions.to_json(orient="records")
         path = write_baseline_report(
             results, config.reports_dir / config.classify_report_name, meta=meta
         )

@@ -12,6 +12,7 @@ The deltas are marginal contributions of each view and do not sum to anything.
 """
 
 import json
+import math
 from pathlib import Path
 
 import pandas as pd
@@ -66,7 +67,14 @@ def ablate(
     chosen = FEATURE_GROUPS if groups is None else groups
     full_score = _score(X_train, y_train, X_score, y_score, drop=(), seed=seed)
 
-    rows = [{"group": FULL, "macro_f1_without": full_score, "delta_vs_full": 0.0}]
+    rows = [
+        {
+            "group": FULL,
+            "macro_f1_without": full_score,
+            "delta_vs_full": 0.0,
+            "n_columns_dropped": 0,
+        }
+    ]
     for name, columns in chosen.items():
         present = tuple(c for c in columns if c in X_train.columns)
         score = _score(X_train, y_train, X_score, y_score, drop=present, seed=seed)
@@ -82,10 +90,23 @@ def ablate(
 
 
 def write_ablation(table: pd.DataFrame, path: Path) -> Path:
-    """Freeze the table as JSON records, beside the other frozen reports."""
+    """Freeze the table as JSON records, beside the other frozen reports.
+
+    Undefined scores (NaN -- a group whose removal leaves no columns) are
+    written as ``null``, matching
+    :func:`steel_energy.evaluation.baseline_report.write_baseline_report`.
+    ``NaN`` is not in RFC 8259: Python reads it back, but ``JSON.parse``, ``jq``
+    and Go reject the whole file, and this report is linked from the README.
+    """
     destination = Path(path)
     destination.parent.mkdir(parents=True, exist_ok=True)
-    records = table.to_dict(orient="records")
+    records = [
+        {
+            key: (None if isinstance(value, float) and not math.isfinite(value) else value)
+            for key, value in record.items()
+        }
+        for record in table.to_dict(orient="records")
+    ]
     destination.write_text(
         json.dumps(records, indent=2, sort_keys=True, default=str) + "\n", encoding="utf-8"
     )

@@ -189,6 +189,7 @@ def test_the_meta_records_the_subset_size() -> None:
         verdict,
         schedule_path=Path("data/external/tariff_periods.csv"),
         cv_deviating_f1=(0.31, 0.08),
+        cv_stage="B2_stage1_logreg",
     )
 
     assert meta["deviating_days_val"] == "3"
@@ -227,8 +228,12 @@ def test_the_verdict_prefers_a_stage_that_clears_the_overall_floor() -> None:
     assert verdict["highest_deviating_f1"] == "0.900000"
 
 
-def test_the_gate_is_decided_on_the_day_ahead_variant() -> None:
-    """B1 sees the current interval's kWh; the 0.938 floor came from a calendar rule."""
+def test_the_gate_spans_both_variants_and_reports_day_ahead_separately() -> None:
+    """design.md:51 makes Task B's input calendar + same-interval readings (B1).
+
+    The gate names no variant, so restricting it to B2 would add a condition
+    the spec does not state. B2's shortfall is reported beside it instead.
+    """
     results = {
         "B2_stage3_corrected": {"macro_f1_deviating_days": 1.00, "macro_f1": 0.82},
         "B1_stage1_logreg": {"macro_f1_deviating_days": 0.71, "macro_f1": 0.95},
@@ -236,8 +241,44 @@ def test_the_gate_is_decided_on_the_day_ahead_variant() -> None:
 
     verdict = classify_verdict(results, baseline=0.196)
 
-    assert verdict["primary_variant"] == "B2"
+    assert verdict["best_stage"] == "B1_stage1_logreg"
+    assert verdict["gate_met"] == "yes"
+    # The day-ahead variant cannot hold the floor, and that stays on the record.
+    assert verdict["day_ahead_best_stage"] == "B2_stage3_corrected"
+    assert verdict["day_ahead_overall_f1"] == "0.820000"
+    assert verdict["day_ahead_gate_met"] == "no"
+
+
+def test_the_cv_cross_check_names_the_stage_it_measured() -> None:
+    """Unlabelled CV figures beside `best_stage` read as that stage's own."""
+    results = _results(0.40, 0.94)
+    verdict = classify_verdict(results, baseline=0.196)
+
+    meta = classify_report_meta(
+        results,
+        verdict,
+        schedule_path=Path("data/external/tariff_periods.csv"),
+        cv_deviating_f1=(0.31, 0.08),
+        cv_stage="B2_stage1_logreg",
+    )
+
+    assert meta["cv_stage"] == "B2_stage1_logreg"
+
+
+def test_a_cv_cross_check_from_another_stage_is_refused() -> None:
+    """The agreement guard compares CV with validation; both must be one model."""
+    results = {
+        "B2_stage2_lgbm": {"macro_f1_deviating_days": 0.80, "macro_f1": 0.94},
+        "B2_stage3_corrected": {"macro_f1_deviating_days": 1.00, "macro_f1": 0.94},
+    }
+    verdict = classify_verdict(results, baseline=0.196)
     assert verdict["best_stage"] == "B2_stage3_corrected"
-    assert verdict["gate_met"] == "no"
-    assert verdict["nowcast_best_stage"] == "B1_stage1_logreg"
-    assert verdict["nowcast_gate_met"] == "yes"
+
+    with pytest.raises(ValueError, match="B2_stage2_lgbm"):
+        classify_report_meta(
+            results,
+            verdict,
+            schedule_path=Path("data/external/tariff_periods.csv"),
+            cv_deviating_f1=(0.61, 0.09),
+            cv_stage="B2_stage2_lgbm",
+        )

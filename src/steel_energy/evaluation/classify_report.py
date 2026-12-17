@@ -59,8 +59,10 @@ OVERALL_FLOOR_F1 = 0.938
 #: Both variants, day-ahead first: B2 is the one the tariff use case needs.
 DEFAULT_VARIANTS: tuple[Variant, ...] = ("B2", "B1")
 
-#: The gate is decided on the day-ahead variant; B1 is reported as a nowcast.
-PRIMARY_VARIANT = "B2"
+#: Calendar-only, so it is the one that can actually run at 23:45 of D-1. The
+#: gate spans both variants; this variant's verdict is reported separately
+#: because the tariff-planning use case can only use this one.
+DAY_AHEAD_VARIANT = "B2"
 
 DEVIATING_METRIC = "macro_f1_deviating_days"
 OVERALL_METRIC = "macro_f1"
@@ -350,18 +352,16 @@ def classify_verdict(
     if not scored:
         raise ValueError("no ladder stage produced a deviating-day score")
 
-    # The gate's 0.938 floor is the calendar-only schedule rule's own score, so
-    # only the day-ahead variant answers the same question. B1 reads the current
-    # interval's kWh; letting it decide the gate would compare a nowcast with a
-    # calendar and call the difference progress (rule 7).
-    primary = {key: value for key, value in scored.items() if _variant_of(key) == PRIMARY_VARIANT}
-    chosen = primary or scored
+    # The gate spans both variants. design.md's Task B input is "kalender +
+    # pengukuran elektrikal pada interval yang sama" -- that is B1 -- and the
+    # gate text names no variant, so restricting it to the day-ahead variant
+    # would add a condition the spec does not state (decided 17 Dec 2026).
+    chosen = scored
     best_stage = _best(chosen, results)
 
     best_deviating = chosen[best_stage]
     overall = results[best_stage][OVERALL_METRIC]
 
-    verdict["primary_variant"] = PRIMARY_VARIANT
     verdict["best_stage"] = best_stage
     verdict["best_deviating_f1"] = _truncate6(best_deviating)
     verdict["deviating_target_f1"] = f"{DEVIATING_TARGET_F1:.6f}"
@@ -382,16 +382,20 @@ def classify_verdict(
     verdict["highest_deviating_stage"] = highest
     verdict["highest_deviating_f1"] = _truncate6(chosen[highest])
 
-    nowcast = {key: value for key, value in scored.items() if _variant_of(key) != PRIMARY_VARIANT}
-    if nowcast:
-        nowcast_stage = _best(nowcast, results)
-        nowcast_overall = results[nowcast_stage][OVERALL_METRIC]
-        verdict["nowcast_best_stage"] = nowcast_stage
-        verdict["nowcast_best_deviating_f1"] = _truncate6(nowcast[nowcast_stage])
-        verdict["nowcast_overall_f1"] = _truncate6(nowcast_overall)
-        verdict["nowcast_gate_met"] = (
+    # B1 reads the current interval's kWh, so it cannot be run a day ahead. The
+    # day-ahead variant's own verdict is published beside the gate, because a
+    # reader planning tariffs needs that number and not this one.
+    ahead = {key: value for key, value in scored.items() if _variant_of(key) == DAY_AHEAD_VARIANT}
+    if ahead:
+        ahead_stage = _best(ahead, results)
+        ahead_overall = results[ahead_stage][OVERALL_METRIC]
+        verdict["day_ahead_variant"] = DAY_AHEAD_VARIANT
+        verdict["day_ahead_best_stage"] = ahead_stage
+        verdict["day_ahead_deviating_f1"] = _truncate6(ahead[ahead_stage])
+        verdict["day_ahead_overall_f1"] = _truncate6(ahead_overall)
+        verdict["day_ahead_gate_met"] = (
             "yes"
-            if nowcast[nowcast_stage] >= DEVIATING_TARGET_F1 and nowcast_overall >= OVERALL_FLOOR_F1
+            if ahead[ahead_stage] >= DEVIATING_TARGET_F1 and ahead_overall >= OVERALL_FLOOR_F1
             else "no"
         )
 
@@ -427,6 +431,7 @@ def classify_report_meta(
     schedule_path: Path,
     manifest_path: Path | None = None,
     cv_deviating_f1: tuple[float, float] | None = None,
+    cv_stage: str | None = None,
     split: str = "val",
 ) -> dict[str, str]:
     """Provenance for the frozen classification report, with the sample size.
@@ -448,12 +453,26 @@ def classify_report_meta(
         **verdict,
     }
     if cv_deviating_f1 is not None:
+        # The agreement guard below compares a CV mean with a validation
+        # verdict. Measured on a different stage, that comparison is between
+        # two models and the guard silently stops guarding, so the stage is
+        # required and checked rather than assumed.
+        if cv_stage is None:
+            raise ValueError("cv_deviating_f1 needs cv_stage: unlabelled CV figures mislead")
+        if cv_stage != verdict["best_stage"]:
+            raise ValueError(
+                f"cv_stage {cv_stage!r} is not best_stage {verdict['best_stage']!r}: "
+                "the cross-check must measure the stage the gate verdict is about"
+            )
         mean, sd = cv_deviating_f1
+        meta["cv_stage"] = cv_stage
         meta["cv_deviating_f1_mean"] = f"{mean:.6f}"
         meta["cv_deviating_f1_sd"] = f"{sd:.6f}"
         # The gate is only claimed when both measurements agree, so the
         # disagreement is recorded as a fact rather than left to the reader.
-        if not math.isnan(mean):
+        if math.isnan(mean):
+            meta["cv_agrees_with_val"] = "unknown"
+        else:
             agrees = (mean >= DEVIATING_TARGET_F1) == (verdict["deviating_target_met"] == "yes")
             meta["cv_agrees_with_val"] = "yes" if agrees else "no"
             if not agrees:

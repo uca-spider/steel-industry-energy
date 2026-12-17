@@ -100,3 +100,21 @@ def test_dropping_every_column_gives_nan_not_a_crash(
     result = ablate(X_train, y_train, X_score, y_score, groups=whole).set_index("group")
 
     assert result.loc[["everything"], "macro_f1_without"].isna().all()
+
+
+def test_the_frozen_table_is_strict_json(
+    split: tuple[pd.DataFrame, pd.Series, pd.DataFrame, pd.Series], tmp_path: Path
+) -> None:
+    """A dropped-everything row makes NaN, which is not JSON (RFC 8259)."""
+    X_train, y_train, X_score, y_score = split
+    table = ablate(
+        X_train, y_train, X_score, y_score, groups={"everything": tuple(X_train.columns)}
+    )
+    path = write_ablation(table, tmp_path / "ablation.json")
+
+    def _reject(constant: str) -> None:
+        raise ValueError(f"non-standard JSON constant: {constant}")
+
+    records = json.loads(path.read_text(encoding="utf-8"), parse_constant=_reject)
+    assert records[0]["n_columns_dropped"] == 0
+    assert records[1]["macro_f1_without"] is None
