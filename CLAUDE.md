@@ -9,12 +9,12 @@ Temuan dan angka prototipe ada di `docs/prototype_findings.md`.
 
 ## Status
 
-*Terakhir diperbarui: 16 Des 2026, setelah M3 di-merge (PR #5, `d1677b8`).*
+*Terakhir diperbarui: 17 Des 2026, setelah M4 di-merge (PR #7, `2813cf9`).*
 
 - **Selesai dan ada di `main`:** M0 (kerangka repo), M1 (data layer), M2 (evaluation harness),
-  M3 (fitur + tangga model forecast).
-- **Milestone berikutnya: M4** — model klasifikasi `Load_Type`. Rencana M0–M3 ada di `docs/plan_m0.md`
-  … `docs/plan_m3.md`; rencana M4 belum ditulis.
+  M3 (fitur + tangga model forecast), M4 (model klasifikasi `Load_Type`).
+- **Milestone berikutnya: M5** — retrain final + evaluasi pada data uji + model card.
+  Rencana M0–M4 ada di `docs/plan_m0.md` … `docs/plan_m4.md`; rencana M5 belum ditulis.
 - `notebooks/00_prototype.ipynb` hanya **referensi eksplorasi**. Jangan menyalin logikanya ke `src/` begitu saja:
   konfigurasi forecast-nya dipilih langsung dari data uji.
 - **Baseline validasi dibekukan** di `reports/baselines_validation.json`, dijaga
@@ -29,14 +29,25 @@ Temuan dan angka prototipe ada di `docs/prototype_findings.md`.
   - Stage 1 (ridge) dan stage 4 (two-stage) **dicoret** oleh aturan 3.
   - Error terpusat: 5 hari Chuseok (23–27 Sep) = 16,7% baris tapi 24,8% total error absolut;
     tanpa hari itu MAE 7,958 (di bawah gate).
+- **Hasil M4 dibekukan** di `reports/classify_validation.json` dan `reports/classify_ablation.json`.
+  **Gate M4 tercapai:** terbaik `B1_stage1_logreg` macro-F1 hari menyimpang **0,706** lawan target 0,35,
+  macro-F1 keseluruhan 0,952 (di atas lantai 0,938). Dua catatan wajib ikut angkanya:
+  - **Varian day-ahead (B2) TIDAK lolos.** B2 = kalender saja, satu-satunya yang bisa jalan di 23:45 H−1.
+    Skor hari menyimpang tertingginya dari `B2_stage3_corrected` (1,000) tapi macro-F1 keseluruhannya
+    0,819, di bawah lantai. `day_ahead_gate_met: no`. Untuk use case perencanaan tarif, M4 belum lolos.
+  - **Subset-nya tipis: 3 hari / 288 baris** (2 Sep, 9 Sep, 22 Sep). Tidak ada satu pun stage yang
+    CI 95%-nya mengecualikan kegagalan mencapai 0,35 (batas bawah 0,196–0,333). Cross-check
+    expanding-window pada stage yang dimahkotai: mean 0,660, **SD 0,209**.
+  - Mask hari menyimpang dihitung dari **aturan** jadwal + libur, bukan dari prediksi model.
+  - Sisa error terpusat di `Medium_Load → Light_Load` (44 baris). Stage terbaik juga merusak
+    12 hari biasa / 74 baris, terburuk 23 Sep (34 salah) — Chuseok lagi, sama seperti M3.
+  - Ablasi (stage-2 LightGBM): di B1 blok kalender menentukan (−0,250), elektrikal −0,051, tapi
+    `tariff_period` (+0,008) dan `is_holiday` (+0,003) justru **merugikan** — dibuang malah naik.
 - **Catatan untuk M5:** ridge kalah di MAE tapi menang di `daily_total_mae` (516,7 vs 653,5) dan RMSE.
   Kalau use case-nya pembelian energi harian, peringkat model berbalik. Putuskan sebelum retrain M5.
-- **Gate M4 (diputuskan 16 Des 2026): macro-F1 hari menyimpang ≥ 0,35** (baseline 0,196), dengan
-  macro-F1 keseluruhan tidak turun di bawah 0,938. Gate lama ("di atas aturan jadwal + libur") diganti
-  karena baseline itu sudah 0,938 — lihat "Koreksi gate M4" di `docs/design.md`.
 - Keputusan pra-M0 (29 Nov 2026) tercatat di tabel keputusan `docs/design.md`: horizon = day-ahead per
   15 menit; demo = Docker lokal + hosting gratis; bahasa = Inggris; deep learning = dicoret.
-- Satu milestone per sesi/PR. **Jangan mulai M4 sebelum user bilang mulai.**
+- Satu milestone per sesi/PR. **Jangan mulai M5 sebelum user bilang mulai.**
 
 ## Aturan yang tidak boleh dilanggar
 
